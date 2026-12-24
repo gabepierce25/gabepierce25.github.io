@@ -5,6 +5,7 @@ const sound = (() => {
   let muted = localStorage.getItem("spaceMuted") === "1";
   let timer, step, nextTime, bpm;
   let bossFight = false;
+  let guitar;
 
   // the music: four bars of 16 steps. Numbers are MIDI notes, 0 is a rest.
   const BASS = [45, 41, 48, 43];
@@ -20,20 +21,21 @@ const sound = (() => {
     [76, 0, 0, 79, 0, 0, 76, 0, 72, 0, 74, 0, 76, 0, 0, 0],
     [74, 0, 71, 0, 67, 0, 71, 0, 74, 0, 0, 76, 74, 0, 71, 0],
   ];
-  // boss fights swap in a low, pounding tune
-  const BOSS_BASS = [40, 40, 43, 41];
-  const BOSS_CHORDS = [
-    [52, 55, 58],
-    [52, 55, 58],
-    [55, 58, 62],
-    [53, 57, 60],
+  // Boss fights are rock: distorted power chords, a lead guitar and hard drums.
+  // In the riff, negative notes are short muted chugs and positive ones ring.
+  const RIFF = [
+    [-40, -40, 43, 0, -40, -40, 45, 0, -40, -40, 46, 45, 43, 0, -40, -40],
+    [-40, -40, 43, 0, -40, -40, 45, 0, 48, 0, 47, 0, 45, 0, 43, 0],
+    [-36, -36, 40, 0, -36, -36, 43, 0, -38, -38, 42, 0, -38, -38, 45, 0],
+    [-40, -40, -40, -40, 43, 0, -40, -40, 50, 0, 48, 0, 47, 0, 43, 0],
   ];
-  const BOSS_MELODY = [
-    [64, 0, 65, 0, 64, 0, 0, 0, 70, 0, 0, 0, 67, 0, 0, 0],
-    [64, 0, 65, 0, 64, 0, 0, 0, 71, 0, 70, 0, 67, 0, 65, 0],
-    [67, 0, 70, 0, 67, 0, 0, 0, 74, 0, 0, 0, 70, 0, 0, 0],
-    [65, 0, 69, 0, 72, 0, 0, 0, 71, 0, 0, 0, 65, 0, 0, 0],
+  const LEAD = [
+    [76, 0, 79, 0, 81, 0, 79, 76, 0, 0, 74, 0, 76, 0, 0, 0],
+    [83, 0, 81, 0, 79, 0, 81, 0, 76, 0, 79, 0, 74, 0, 76, 0],
+    [72, 0, 76, 0, 79, 0, 76, 0, 74, 0, 78, 0, 81, 0, 78, 0],
+    [83, 81, 79, 76, 83, 81, 79, 76, 86, 0, 84, 0, 83, 0, 0, 0],
   ];
+  const KICKS = [0, 3, 6, 8, 10, 14];
   const hz = (midi) => 440 * 2 ** ((midi - 69) / 12);
 
   function setup() {
@@ -46,6 +48,25 @@ const sound = (() => {
     musicBus = audio.createGain();
     musicBus.gain.value = 0.45;
     musicBus.connect(master);
+    // guitar amp: heavy distortion, then a speaker-like filter
+    guitar = audio.createGain();
+    guitar.gain.value = 5;
+    const drive = audio.createWaveShaper();
+    drive.curve = Float32Array.from({ length: 1025 }, (_, i) => Math.tanh((i / 512 - 1) * 4));
+    drive.oversample = "2x";
+    const cabinet = audio.createBiquadFilter();
+    cabinet.type = "lowpass";
+    cabinet.frequency.value = 3400;
+    const rumble = audio.createBiquadFilter();
+    rumble.type = "highpass";
+    rumble.frequency.value = 75;
+    const level = audio.createGain();
+    level.gain.value = 0.34;
+    guitar.connect(drive);
+    drive.connect(cabinet);
+    cabinet.connect(rumble);
+    rumble.connect(level);
+    level.connect(musicBus);
     noise = audio.createBuffer(1, audio.sampleRate, audio.sampleRate);
     const data = noise.getChannelData(0);
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
@@ -91,6 +112,14 @@ const sound = (() => {
     dragon: (t) => {
       hiss("lowpass", 900, t, 0.45, 0.4);
       tone("sawtooth", 150, 55, t, 0.4, 0.2);
+    },
+    alarm: (t) => {
+      for (let i = 0; i < 3; i++) tone("sawtooth", 420, 840, t + i * 0.42, 0.38, 0.2);
+    },
+    roar: (t) => {
+      tone("sawtooth", 130, 48, t, 1, 0.4);
+      tone("square", 95, 38, t, 1.1, 0.25);
+      hiss("lowpass", 1000, t, 1, 0.6);
     },
     charge: (t) => tone("sawtooth", 90, 900, t, 1.15, 0.16),
     beam: (t) => {
@@ -138,18 +167,52 @@ const sound = (() => {
     },
   };
 
-  function playStep(i, t) {
+  function playRock(i, t) {
     const bar = Math.floor(i / 16) % 4;
     const beat = i % 16;
     const length = 60 / bpm / 4;
-    if (bossFight ? beat % 2 === 0 : beat % 4 === 0 || beat % 8 === 3) {
-      const n = hz((bossFight ? BOSS_BASS : BASS)[bar]);
+
+    const note = RIFF[bar][beat];
+    if (note) {
+      const root = hz(Math.abs(note));
+      const ring = note > 0 ? length * 2.1 : length * 0.75;
+      const volume = note > 0 ? 0.16 : 0.12;
+      for (const ratio of [1, 1.5, 2]) tone("sawtooth", root * ratio, root * ratio, t, ring, volume, guitar);
+      tone("triangle", root, root, t, ring, 0.55, musicBus);
+    }
+    // the lead guitar joins every second time around
+    const lead = LEAD[bar][beat];
+    if (lead && Math.floor(i / 64) % 2 === 1) {
+      tone("sawtooth", hz(lead) * 0.97, hz(lead), t, length * 2.2, 0.16, musicBus);
+      tone("square", hz(lead) * 1.004, hz(lead) * 1.004, t, length * 2.2, 0.07, musicBus);
+    }
+
+    // drums, with a double-kick run in the last bar
+    if (KICKS.includes(beat) || bar === 3) tone("sine", 170, 42, t, 0.13, 0.95, musicBus);
+    if (beat % 8 === 4) {
+      hiss("bandpass", 1900, t, 0.17, 0.9, musicBus);
+      tone("triangle", 230, 140, t, 0.1, 0.5, musicBus);
+    }
+    if (beat % 2 === 0) hiss("highpass", 7500, t, 0.04, 0.22, musicBus);
+    if (i % 32 === 0) hiss("highpass", 4200, t, 0.9, 0.5, musicBus);
+  }
+
+  function playStep(i, t) {
+    if (bossFight) {
+      playRock(i, t);
+      return;
+    }
+    const bar = Math.floor(i / 16) % 4;
+    const beat = i % 16;
+    const length = 60 / bpm / 4;
+    if (beat % 4 === 0 || beat % 8 === 3) {
+      const n = hz(BASS[bar]);
       tone("triangle", n, n, t, length * 2.2, 0.6, musicBus);
     }
-    const chordNote = hz((bossFight ? BOSS_CHORDS : CHORDS)[bar][i % 3]);
+    const chordNote = hz(CHORDS[bar][i % 3]);
     if (beat % 2 === 0) tone("square", chordNote, chordNote, t, length * 1.2, 0.07, musicBus);
     // the tune sits out every third time around so it doesn't wear thin
-    const note = (bossFight ? BOSS_MELODY : MELODY)[bar][beat];
+    const note = MELODY[bar][beat];
     if (note && Math.floor(i / 64) % 3 !== 2) {
       tone("square", hz(note), hz(note), t, length * 2.4, 0.14, musicBus);
     }
@@ -199,8 +262,14 @@ const sound = (() => {
     },
     // the music speeds up with the levels, and changes for a boss
     setLevel(level, isBoss) {
+      // start each tune from its first bar
+      if (isBoss !== bossFight) step = 0;
       bossFight = isBoss;
-      bpm = Math.min(160, 112 + level * 6);
+      bpm = isBoss ? 160 : Math.min(160, 112 + level * 6);
+    },
+    // the rock gets faster as the boss gets angrier
+    setFury(phase) {
+      bpm = 150 + phase * 10;
     },
     play(name) {
       if (audio && audio.state === "running" && !muted) EFFECTS[name](audio.currentTime);
