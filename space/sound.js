@@ -142,6 +142,14 @@ const sound = (() => {
       tone("triangle", 1900, 1500, t, 0.25, 0.22);
       tone("square", 2750, 2500, t, 0.12, 0.07);
     },
+    shield: (t) => {
+      tone("sine", 300, 900, t, 0.3, 0.35);
+      tone("triangle", hz(79), hz(79), t + 0.15, 0.3, 0.25);
+    },
+    shieldPop: (t) => {
+      tone("sine", 900, 160, t, 0.25, 0.4);
+      hiss("highpass", 3000, t, 0.2, 0.35);
+    },
     gold: (t) => {
       [72, 76, 79, 84, 88, 91].forEach((n, i) => tone("square", hz(n), hz(n), t + i * 0.06, 0.28, 0.13));
     },

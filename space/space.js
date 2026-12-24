@@ -28,6 +28,7 @@ const STAR_COLORS = ["#ffffff", "#ffc8dd", "#a2d2ff", "#fff3b0", "#caffbf", "#e0
 const HEART_SECONDS = 9; // between hearts floating in while you're hurt
 const BOSS_HEART_SECONDS = 15; // slower in boss fights
 const MONSTER_HEART_CHANCE = 0.25; // that a killed monster drops one
+const SHIELD_SECONDS = 7; // between shields floating in, boss fights only
 const GOLD_HEART_CHANCE = 1 / 30;
 const GOLD_HEART_LIVES = 5; // on top of the usual most
 const GOLD_CRATE_CHANCE = 1 / 10;
@@ -267,7 +268,7 @@ const shipTop = () => (owned.ship > 0 ? 70 : SHIP_TOP);
 const maxAmmo = () => MAX_AMMO + owned.ammo * 10;
 
 const held = new Set();
-let ship, asteroids, monsters, shots, lasers, crates, hearts, heartTimer, coins, sparks, popUps, tokensFound, spikeTimer;
+let ship, asteroids, monsters, shots, lasers, crates, hearts, heartTimer, shields, shieldTimer, shielded, coins, sparks, popUps, tokensFound, spikeTimer;
 let score, lives, elapsed, asteroidTimer, monsterTimer, lastFrame;
 let trailPoints = [], trailBits = [];
 let level, levelTime, bannerTime, bannerTitle, bannerText, bannerNote, firstLevel, newKinds, ammo, reload, crateTimer, boss;
@@ -355,6 +356,9 @@ function init(from) {
   crates = [];
   hearts = [];
   heartTimer = HEART_SECONDS / 2;
+  shields = [];
+  shieldTimer = SHIELD_SECONDS;
+  shielded = false;
   coins = [];
   tokensFound = 0;
   popUps = [];
@@ -580,6 +584,7 @@ function startWarp() {
   warp = { time: 0, x: W / 2, y: H * 0.38, scale: 1, spin: 0, from: null };
   ship.safe = Infinity;
   lasers = [];
+  shields = [];
   held.clear();
   bannerTime = BANNER_SECONDS;
   bannerTitle = "Boss defeated!";
@@ -653,6 +658,9 @@ function enterGalaxy() {
   lasers = [];
   trailPoints = [];
   trailBits = [];
+  // shields are for boss fights only
+  shielded = false;
+  shieldTimer = SHIELD_SECONDS;
   ship.x = W / 2;
   ship.y = H * 0.8;
   ship.safe = SAFE_SECONDS;
@@ -914,12 +922,12 @@ const GHOST_BALL = "#4cc9f0";
 const FLOWER_ATTACKS = [
   // bat balls: a wide fan
   (b) => {
-    fan(b, 4 + b.phase, 0.26, BAT_BALL);
+    fan(b, 2 + b.phase, 0.3, BAT_BALL);
     sound.play("bat");
   },
   // ghost balls: they curve after you
   (b) => {
-    const count = 1 + b.phase;
+    const count = b.phase;
     for (let i = 0; i < count; i++) {
       const angle = Math.PI / 2 + (i - (count - 1) / 2) * 0.7;
       addShot(b, angle, 0.8, GHOST_BALL, { homing: 1.7 });
@@ -928,7 +936,7 @@ const FLOWER_ATTACKS = [
   },
   // both at once, in a ring from every petal
   (b) => {
-    const count = 12 + b.phase * 2;
+    const count = 7 + b.phase;
     const start = rand(0, Math.PI * 2);
     for (let i = 0; i < count; i++) {
       addShot(b, start + (i / count) * Math.PI * 2, 0.75, i % 2 ? BAT_BALL : GHOST_BALL);
@@ -967,12 +975,12 @@ function updateFlower(b, dt, fury) {
     // spinning arms of laser balls, with gaps to slip through
     b.shotTimer -= dt;
     if (b.shotTimer <= 0) {
-      const arms = 3 + b.phase;
+      const arms = 2 + b.phase;
       for (let i = 0; i < arms; i++) {
         addShot(b, b.aim + (i / arms) * Math.PI * 2, 0.7, i % 2 ? BAT_BALL : GHOST_BALL);
       }
-      b.aim += 0.24;
-      b.shotTimer = 0.17;
+      b.aim += 0.32;
+      b.shotTimer = 0.28;
       sound.play("bat");
     }
     if (b.timer <= 0) {
@@ -1271,6 +1279,14 @@ function burst(x, y, color) {
 }
 
 function hitShip() {
+  if (shielded) {
+    // the shield takes this one
+    shielded = false;
+    ship.safe = 1;
+    burst(ship.x, ship.y, "#48cae4");
+    sound.play("shieldPop");
+    return;
+  }
   lives -= 1;
   ship.safe = SAFE_SECONDS;
   burst(ship.x, ship.y, "#ffb703");
@@ -1358,6 +1374,14 @@ function update(dt) {
     }
   }
 
+  if (boss) {
+    shieldTimer -= dt;
+    if (shieldTimer <= 0) {
+      shields.push({ x: rand(40, W - 40), y: -20, r: 20, vx: 0, vy: 150 });
+      shieldTimer = SHIELD_SECONDS;
+    }
+  }
+
   // hearts float in too, but only while some are missing
   if (lives < maxLives() && hearts.length === 0) {
     heartTimer -= dt;
@@ -1430,6 +1454,16 @@ function update(dt) {
     }
   }
   crates = crates.filter((c) => !c.taken && c.y < H + 30);
+
+  for (const p of shields) {
+    move(p, dt);
+    p.taken = Math.hypot(p.x - ship.x, p.y - ship.y) < p.r + 38;
+    if (p.taken) {
+      shielded = true;
+      sound.play("shield");
+    }
+  }
+  shields = shields.filter((p) => !p.taken && p.y < H + 30);
 
   for (const h of hearts) {
     move(h, dt);
@@ -1963,6 +1997,52 @@ function drawHeart(h) {
   ctx.restore();
 }
 
+function shieldShape(size, fill) {
+  ctx.fillStyle = fill;
+  ctx.strokeStyle = "#fff";
+  ctx.lineWidth = 3;
+  ctx.lineJoin = "round";
+  ctx.beginPath();
+  ctx.moveTo(0, -size);
+  ctx.lineTo(size * 0.85, -size * 0.6);
+  ctx.quadraticCurveTo(size * 0.85, size * 0.55, 0, size);
+  ctx.quadraticCurveTo(-size * 0.85, size * 0.55, -size * 0.85, -size * 0.6);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+}
+
+function drawShieldPickup(p) {
+  ctx.globalAlpha = 0.3 + Math.sin(elapsed * 8) * 0.12;
+  dot(p.x, p.y, p.r * 1.7, "#48cae4");
+  ctx.globalAlpha = 1;
+  ctx.save();
+  ctx.translate(p.x, p.y);
+  shieldShape(18, "#0096c7");
+  ctx.restore();
+}
+
+// the bubble around a shielded ship
+function drawBubble() {
+  const r = Math.max(56, owned.ship > 0 ? spikeReach(owned.ship) + 8 : 0) * (1 + Math.sin(elapsed * 6) * 0.03);
+  ctx.save();
+  ctx.translate(ship.x, ship.y);
+  ctx.globalAlpha = 0.22;
+  dot(0, 0, r, "#48cae4");
+  ctx.globalAlpha = 0.9;
+  ctx.strokeStyle = "#ade8f4";
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.arc(0, 0, r, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.strokeStyle = "#fff";
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.arc(0, 0, r - 9, Math.PI * 1.12, Math.PI * 1.4);
+  ctx.stroke();
+  ctx.restore();
+}
+
 function drawLaser(l) {
   ctx.fillStyle = l.power > 1 ? "rgba(255, 77, 109, 0.6)" : "rgba(255, 214, 10, 0.35)";
   ctx.fillRect(l.x - 5, l.y - 16, 10, 32);
@@ -2299,12 +2379,14 @@ function draw() {
   }
   crates.forEach(drawCrate);
   hearts.forEach(drawHeart);
+  shields.forEach(drawShieldPickup);
   for (const c of coins) drawCoin(c.x, c.y, c.r, 0.5 + 0.5 * Math.abs(Math.cos(elapsed * 4 + c.x)));
   lasers.forEach(drawLaser);
   shots.forEach(drawShot);
   if (lives > 0) {
     paintTrail(ctx, TRAILS[trails.using], trailPoints, trailBits, elapsed);
     drawShip();
+    if (shielded && !warp) drawBubble();
   }
   for (const s of sparks) {
     ctx.globalAlpha = Math.min(1, s.life * 2);
