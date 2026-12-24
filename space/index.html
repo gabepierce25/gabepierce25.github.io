@@ -100,6 +100,12 @@
         .deco {
           display: none;
         }
+        #upgrades h2,
+        #shop h2,
+        #inventory h2,
+        #lock-screen h2 {
+          font-size: 18px;
+        }
         /* the title is already right above the board */
         #start-overlay h2 {
           display: none;
@@ -112,6 +118,7 @@
 
       /* space.js sizes #board-wrap to fit inside this */
       #board-area {
+        touch-action: none;
         flex: 1;
         min-height: 0;
         display: flex;
@@ -197,13 +204,63 @@
         display: none;
       }
 
+      #lock-screen {
+        position: absolute;
+        inset: 0;
+        z-index: 5;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 16px;
+        padding: 16px;
+        background: #10162b;
+        border-radius: 8px;
+        text-align: center;
+      }
+
+      #lock-screen[hidden],
+      #password-note:empty {
+        display: none;
+      }
+
+      #lock-screen h2,
+      #lock-screen p {
+        margin: 0;
+      }
+
+      #lock-icon {
+        font-size: 56px;
+      }
+
+      #lock-note,
+      #password-note {
+        min-height: 1.2em;
+        color: #ff8fa3;
+      }
+
+      #lock-form,
+      #password-form {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+      }
+
+      #password-form button {
+        padding: 7px 14px;
+      }
+
       #name-form {
         display: flex;
         align-items: center;
         gap: 8px;
       }
 
-      #name-input {
+      #name-input,
+      #password-input,
+      #lock-input {
         width: 170px;
         padding: 8px 10px;
         border: 2px solid #ffb703;
@@ -387,6 +444,24 @@
         margin-top: auto;
       }
 
+      /* the rarest skin gets the bottom row of the shop to itself */
+      #skin-cards .legendary {
+        grid-column: 1 / -1;
+        justify-self: center;
+        width: min(100%, 270px);
+        margin: 8px 0 12px;
+        padding: 14px;
+        font-size: 20px;
+      }
+
+      #skin-cards .legendary canvas {
+        height: 130px !important; /* the drawing code sets a smaller size */
+      }
+
+      #skin-cards .legendary small {
+        font-size: 14px;
+      }
+
       .skin-card small {
         color: #ffe066;
         font-size: 12px;
@@ -440,6 +515,13 @@
       #start-overlay h2 {
         margin: 0;
         font-size: 26px;
+      }
+
+      /* short laptop windows: the title is already at the top of the page */
+      @media (max-height: 640px) {
+        #start-overlay h2 {
+          display: none;
+        }
       }
 
       #overlay p,
@@ -660,8 +742,8 @@
           <h2>Grayson's Spaceship Adventure</h2>
           <p id="welcome"></p>
           <p class="gift"></p>
-          <p>Dodge or blast the asteroids and monsters. Beat the boss every 3 levels to ride a black hole to a new galaxy!</p>
-          <p class="how"><b>Fly:</b> arrow keys, WASD, or drag. <b>Shoot:</b> hold Space, or the FIRE button on touch screens. Ammo runs out, so grab the green crates. Hearts give back lives.</p>
+          <p>Dodge or blast the asteroids and monsters. Beat the boss every 3 levels to ride a black hole to a new galaxy! Collect all the pilots, skins and trails. There are over 20 of them. Have fun!</p>
+          <p class="how"><b>Fly:</b> arrow keys, WASD, or drag. <b>Shoot:</b> hold Space. On a touch screen, just drag and it shoots by itself. Ammo runs out, so grab the green crates. Hearts give back lives.</p>
           <div class="buttons">
             <button class="continue" hidden></button>
             <button id="start-btn">Start Game</button>
@@ -669,6 +751,15 @@
             <button class="secondary open-shop">Shop <span class="coin"></span> <span class="token-count">0</span></button>
             <button class="secondary open-inventory">Inventory</button>
           </div>
+        </div>
+        <div id="lock-screen" hidden>
+          <div id="lock-icon" aria-hidden="true">🔒</div>
+          <h2 id="lock-name"></h2>
+          <form id="lock-form">
+            <input id="lock-input" type="password" autocomplete="off" maxlength="30" aria-label="Password" placeholder="Password">
+            <button>Unlock</button>
+          </form>
+          <p id="lock-note" role="alert"></p>
         </div>
         <div id="upgrades" hidden>
           <h2>Upgrades</h2>
@@ -704,6 +795,13 @@
             <label for="name-input">Username:</label>
             <input id="name-input" type="text" autocomplete="off" spellcheck="false" placeholder="Type a name">
           </form>
+          <form id="password-form">
+            <label id="password-label" for="password-input">Password:</label>
+            <input id="password-input" type="password" autocomplete="off" maxlength="30">
+            <button id="password-button">Set</button>
+            <button id="lock-now" type="button" class="secondary" hidden>Lock now</button>
+          </form>
+          <p id="password-note" role="status"></p>
           <p class="gift" role="status"></p>
           <p><span class="coin"></span> <b class="token-count">0</b> tokens</p>
           <div id="inventory-stats"></div>
@@ -723,6 +821,6 @@
     <script src="skins.js?v=9"></script>
     <script src="pilots.js?v=4"></script>
     <script src="trails.js?v=2"></script>
-    <script src="space.js?v=32"></script>
+    <script src="space.js?v=33"></script>
   </body>
 </html>

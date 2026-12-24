@@ -1118,6 +1118,19 @@ function spawnAsteroid() {
   addAsteroid(x, -r * 1.2, r, rand(-40, 40), vy, iron);
 }
 
+// On touch screens the ship shoots by itself while a finger is down, but only
+// when something worth hitting is lined up, so it doesn't waste ammo.
+function autoFire() {
+  if (!drag || !drag.touch || ammo === 0) return false;
+  const linedUp = (t, range) =>
+    t.y < ship.y - 30 && ship.y - t.y < range && Math.abs(t.x - ship.x) < t.r + 16;
+  return (
+    (boss && linedUp(boss, H)) ||
+    monsters.some((m) => linedUp(m, H)) ||
+    asteroids.some((a) => !a.iron && !a.bounced && linedUp(a, 340))
+  );
+}
+
 function fire() {
   reload = FIRE_SECONDS;
   if (ammo === 0) {
@@ -1130,7 +1143,7 @@ function fire() {
   const power = owned.guns === 3 ? 2 : 1;
   for (const side of barrels) {
     const vx = barrels.length === 3 ? side * 4 : 0;
-    lasers.push({ x: ship.x + side, y: ship.y - 40 + Math.abs(side), r: 6, vx, vy: -800, power });
+    lasers.push({ x: ship.x + side, y: ship.y - 40 + Math.abs(side), r: drag && drag.touch ? 13 : 6, vx, vy: -800, power });
   }
   sound.play("laser");
 }
@@ -1337,7 +1350,7 @@ function update(dt) {
   placeShip(ship.x + dx * speed * dt, ship.y + dy * speed * dt);
   ship.safe = Math.max(0, ship.safe - dt);
   reload = Math.max(0, reload - dt);
-  if (held.has("fire") && reload === 0) fire();
+  if (reload === 0 && (held.has("fire") || autoFire())) fire();
 
   updateTrail(dt);
 
@@ -2585,6 +2598,101 @@ function trailCard(id) {
   return card;
 }
 
+// ---------- password lock ----------
+
+// Keeps other people using this device out of the account. Everything lives on the
+// device, so this is a lock on the door, not online security. Only a salted hash is
+// stored. Forgotten password: open /space/?reset-password once to remove the lock.
+const lockScreen = document.getElementById("lock-screen");
+const lockNote = document.getElementById("lock-note");
+const passwordNote = document.getElementById("password-note");
+let lock = null;
+try {
+  const saved = JSON.parse(localStorage.getItem("spaceLock"));
+  if (saved && Array.isArray(saved.salt) && typeof saved.hash === "string") lock = saved;
+} catch {
+  // unreadable save: no lock
+}
+
+async function hashPassword(password, salt) {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits(
+    { name: "PBKDF2", hash: "SHA-256", salt: Uint8Array.from(salt), iterations: 100000 },
+    key,
+    256
+  );
+  return Array.from(new Uint8Array(bits), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+const isPassword = async (password) => (await hashPassword(password, lock.salt)) === lock.hash;
+
+function showLock() {
+  document.getElementById("lock-name").textContent = username ? `${username}'s account is locked` : "This account is locked";
+  lockNote.textContent = "";
+  document.getElementById("lock-input").value = "";
+  lockScreen.hidden = false;
+  // nothing behind it can be reached with the keyboard either
+  for (const panel of [startOverlay, overlay, inventory]) panel.inert = true;
+  document.getElementById("lock-input").focus();
+}
+
+function hideLock() {
+  lockScreen.hidden = true;
+  for (const panel of [startOverlay, overlay, inventory]) panel.inert = false;
+}
+
+function showPasswordForm() {
+  document.getElementById("password-label").textContent = lock ? "🔒 Password is on:" : "Password:";
+  const input = document.getElementById("password-input");
+  input.value = "";
+  input.placeholder = lock ? "Current password" : "Make one up";
+  document.getElementById("password-button").textContent = lock ? "Turn off" : "Set";
+  document.getElementById("lock-now").hidden = !lock;
+}
+
+document.getElementById("password-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const password = document.getElementById("password-input").value;
+  if (lock) {
+    if (!(await isPassword(password))) {
+      passwordNote.textContent = "That's not the password.";
+      return;
+    }
+    lock = null;
+    localStorage.removeItem("spaceLock");
+    passwordNote.textContent = "Password turned off.";
+  } else {
+    if (password.length < 4) {
+      passwordNote.textContent = "Use at least 4 letters or numbers.";
+      return;
+    }
+    const salt = Array.from(crypto.getRandomValues(new Uint8Array(16)));
+    lock = { salt, hash: await hashPassword(password, salt) };
+    localStorage.setItem("spaceLock", JSON.stringify(lock));
+    sessionStorage.setItem("spaceUnlocked", "1");
+    passwordNote.textContent = "Password set! Don't forget it.";
+  }
+  showPasswordForm();
+});
+
+document.getElementById("lock-now").addEventListener("click", () => {
+  sessionStorage.removeItem("spaceUnlocked");
+  inventory.hidden = true;
+  showLock();
+});
+
+document.getElementById("lock-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (await isPassword(document.getElementById("lock-input").value)) {
+    // stays open until the tab is closed or Lock now is pressed
+    sessionStorage.setItem("spaceUnlocked", "1");
+    hideLock();
+  } else {
+    lockNote.textContent = "Wrong password. Try again!";
+    document.getElementById("lock-input").select();
+  }
+});
+
 // ---------- pilots ----------
 
 function pilotButton(id) {
@@ -2836,17 +2944,21 @@ window.addEventListener("keydown", (e) => {
 window.addEventListener("keyup", (e) => held.delete(keyDir(e)));
 window.addEventListener("blur", () => held.clear());
 
-// drag anywhere on the board: the ship moves with the finger, not under it
+// Drag anywhere, even beside the board: the ship moves with the finger, not
+// under it, and a bit further than the finger so small thumb moves are enough.
+// While a finger is down the ship also shoots by itself (see autoFire).
+const TOUCH_SPEED = 1.7;
+const MOUSE_SPEED = 1.25;
 let drag = null;
-canvas.addEventListener("pointerdown", (e) => {
-  if (drag) return;
-  drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
-  canvas.setPointerCapture(e.pointerId);
+boardArea.addEventListener("pointerdown", (e) => {
+  if (drag || !running || e.target.closest("button")) return;
+  drag = { id: e.pointerId, x: e.clientX, y: e.clientY, touch: e.pointerType === "touch" };
+  boardArea.setPointerCapture(e.pointerId);
 });
-canvas.addEventListener("pointermove", (e) => {
+boardArea.addEventListener("pointermove", (e) => {
   if (!drag || e.pointerId !== drag.id) return;
   if (running && !warp) {
-    const scale = (W / canvas.clientWidth) * 1.25;
+    const scale = (W / canvas.clientWidth) * (drag.touch ? TOUCH_SPEED : MOUSE_SPEED);
     placeShip(ship.x + (e.clientX - drag.x) * scale, ship.y + (e.clientY - drag.y) * scale);
   }
   drag.x = e.clientX;
@@ -2855,8 +2967,9 @@ canvas.addEventListener("pointermove", (e) => {
 const endDrag = (e) => {
   if (drag && e.pointerId === drag.id) drag = null;
 };
-canvas.addEventListener("pointerup", endDrag);
-canvas.addEventListener("pointercancel", endDrag);
+for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
+  boardArea.addEventListener(type, endDrag);
+}
 
 function showMute() {
   muteBtn.textContent = sound.muted ? "🔇" : "🔊";
@@ -2898,6 +3011,8 @@ for (const button of document.querySelectorAll(".open-shop")) {
 for (const button of document.querySelectorAll(".open-inventory")) {
   button.addEventListener("click", () => {
     nameInput.value = username;
+    passwordNote.textContent = "";
+    showPasswordForm();
     inventory.hidden = false;
     inventory.scrollTop = 0;
     showInventory();
@@ -2950,6 +3065,12 @@ startBtn.addEventListener("click", () => {
   startOverlay.classList.add("hide");
   newGame();
 });
+
+if (lock && new URLSearchParams(location.search).has("reset-password")) {
+  lock = null;
+  localStorage.removeItem("spaceLock");
+}
+if (lock && !sessionStorage.getItem("spaceUnlocked")) showLock();
 
 window.addEventListener("resize", layout);
 
