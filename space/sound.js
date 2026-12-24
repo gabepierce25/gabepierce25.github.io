@@ -129,6 +129,17 @@ const sound = (() => {
       hiss("bandpass", 900, t, 0.3, 0.5);
       tone("sawtooth", 110, 320, t, 0.25, 0.25);
     },
+    ink: (t) => {
+      tone("sine", 500, 150, t, 0.16, 0.3);
+      hiss("lowpass", 1200, t, 0.14, 0.25);
+    },
+    bubbles: (t) => {
+      for (let i = 0; i < 6; i++) tone("sine", 260 + i * 70, 420 + i * 90, t + i * 0.13, 0.1, 0.22);
+    },
+    splash: (t) => {
+      hiss("lowpass", 2200, t, 0.5, 0.6);
+      tone("sawtooth", 80, 240, t, 0.3, 0.3);
+    },
     alarm: (t) => {
       for (let i = 0; i < 3; i++) tone("sawtooth", 420, 840, t + i * 0.42, 0.38, 0.2);
     },

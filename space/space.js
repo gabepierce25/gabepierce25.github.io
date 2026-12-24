@@ -37,16 +37,20 @@ const MAX_FORM = 5; // monsters evolve once per level, up to this form
 const BANNER_SECONDS = 2.2;
 const BACKDROP_SECONDS = 1.5; // fade from one level's background to the next
 const BOSS_EVERY = 3; // a boss guards every third level
-const BOSS_NAMES = { cyclops: "Laser Cyclops", flower: "Space Sunflower", frog: "Space Frog" };
-const BOSS_ORDER = ["cyclops", "flower", "frog"]; // they take turns
-const BOSS_TOUGHNESS = { cyclops: 1, flower: 1.4, frog: 1.3 }; // multiplies its health
-const BOSS_BODY = { flower: "#ffc300", frog: "#38b000" }; // the cyclops changes color
+const BOSS_NAMES = { cyclops: "Laser Cyclops", flower: "Space Sunflower", frog: "Space Frog", kraken: "Space Kraken" };
+const BOSS_ORDER = ["cyclops", "flower", "frog", "kraken"]; // one per galaxy, then around again
+const BOSS_TOUGHNESS = { cyclops: 1, flower: 1.4, frog: 1.3, kraken: 1.3 }; // multiplies its health
+const BOSS_BODY = { flower: "#ffc300", frog: "#38b000", kraken: "#0096a7" }; // the cyclops changes color
 const TONGUE_WIDTH = 30;
 const TONGUE_AIM_SECONDS = 1; // the warning before the tongue comes out
 const TONGUE_LOCK_SECONDS = 0.4; // stops following the ship this long before
 const TONGUE_OUT_SECONDS = 0.24;
 const TONGUE_BACK_SECONDS = 0.4;
 const CHEW_SECONDS = 0.9;
+const ARM_WIDTH = 46; // the kraken's tentacles
+const ARM_WARN_SECONDS = 1; // bubbles show where they'll come up
+const ARM_UP_SECONDS = 0.95;
+const INK_SECONDS = 3.5;
 const GATHER_SECONDS = 1.1; // the flower's petals glow before it sprays
 const BLOOM_SECONDS = 2.4;
 const BOSS_COLORS = ["#7209b7", "#0077b6", "#bc3908", "#343a40"]; // then around again
@@ -519,7 +523,8 @@ function levelUp() {
 // ---------- the bosses ----------
 // A giant cyclops with laser eyes, then a super boss: a space flower in an
 // astronaut helmet that fires the bats' and ghosts' laser balls, then a space
-// frog that fires them too and eats the ship with its tongue. Then around again.
+// frog that fires them too and eats the ship with its tongue, then a kraken whose
+// tentacles burst up from below. Then around again.
 
 function spawnBoss() {
   const rank = level / BOSS_EVERY; // 1 for the first boss, 2 for the next...
@@ -544,7 +549,7 @@ function spawnBoss() {
     attack: 0,
     beams: 1,
     flash: 0,
-    mode: "rest", // cyclops: rest, charge, beam. flower: rest, gather, bloom. frog: see updateFrog.
+    mode: "rest", // cyclops: rest, charge, beam. flower: rest, gather, bloom. frog, kraken: see their updates.
     timer: 3,
     shotTimer: 2.2,
     aim: Math.PI / 2,
@@ -1191,6 +1196,95 @@ function updateEaten(b, fury) {
   }
 }
 
+// ---------- the space kraken ----------
+// rest: drifts and squirts ink balls. warn: bubbles rise where the tentacles are
+// about to come up. grab: the tentacles burst up from the bottom of the board.
+// Once it's angry it also squirts clouds of ink that are hard to see through.
+
+const INK_BALL = "#c77dff";
+const KRAKEN_ATTACKS = [
+  (b) => fan(b, 2 + b.phase, 0.26, INK_BALL),
+  (b) => {
+    const count = 8 + b.phase;
+    const start = rand(0, Math.PI * 2);
+    for (let i = 0; i < count; i++) addShot(b, start + (i / count) * Math.PI * 2, 0.75, INK_BALL);
+  },
+];
+
+// One comes up under the ship, the rest anywhere with room to fit between them.
+function pickArms(b) {
+  const count = Math.min(Math.floor(W / 190), b.phase + (W > 900 ? 2 : 1));
+  b.arms = [clamp(ship.x, 30, W - 30)];
+  for (let tries = 0; tries < 40 && b.arms.length < count; tries++) {
+    const x = rand(30, W - 30);
+    if (b.arms.every((other) => Math.abs(other - x) > 140)) b.arms.push(x);
+  }
+}
+
+// how far up the tentacles are, 0 to 1
+function armLift(b) {
+  if (b.mode !== "grab") return 0;
+  const up = (ARM_UP_SECONDS - b.timer) / 0.16;
+  const down = b.timer / 0.3;
+  return clamp(Math.min(up, down), 0, 1);
+}
+const armTop = (b) => H - (H - b.y - b.r * 1.9) * armLift(b);
+
+function updateKraken(b, dt, fury) {
+  b.sway += dt * 0.65 * fury * (b.mode === "rest" ? 1 : 0.3);
+  b.x = W / 2 + Math.sin(b.sway) * (W / 2 - b.r * 1.2);
+  b.ink = (b.ink || []).filter((blot) => (blot.life -= dt) > 0);
+
+  if (b.mode === "rest") {
+    b.shotTimer -= dt;
+    if (b.shotTimer <= 0) {
+      KRAKEN_ATTACKS[b.attack % KRAKEN_ATTACKS.length](b);
+      b.attack += 1;
+      b.shotTimer = 1.5 / fury;
+      sound.play("ink");
+    }
+    if (b.timer <= 0) {
+      b.grabs = b.phase === 1 ? 1 : 2;
+      if (b.phase > 1) {
+        for (let i = 0; i < (W < 600 ? 2 : b.phase); i++) {
+          b.ink.push({ x: rand(0.1, 0.9) * W, y: rand(0.45, 0.85) * H, r: rand(70, 110) * (W < 600 ? 0.6 : 1), life: INK_SECONDS });
+        }
+      }
+      b.mode = "warn";
+      b.timer = ARM_WARN_SECONDS;
+      pickArms(b);
+      sound.play("bubbles");
+    }
+  } else if (b.mode === "warn") {
+    if (b.timer <= 0) {
+      b.mode = "grab";
+      b.timer = ARM_UP_SECONDS;
+      shake(0.4);
+      sound.play("splash");
+    }
+  } else {
+    const top = armTop(b);
+    const caught = b.arms.some((x) => Math.abs(ship.x - x) < ARM_WIDTH / 2 + SHIP_R * 0.7);
+    if (ship.safe === 0 && armLift(b) > 0.1 && ship.y + SHIP_R > top && caught) {
+      hitShip();
+      if (!running) return;
+    }
+    if (b.timer <= 0) {
+      b.grabs -= 1;
+      if (b.grabs > 0) {
+        b.mode = "warn";
+        b.timer = ARM_WARN_SECONDS * 0.85;
+        pickArms(b);
+        sound.play("bubbles");
+      } else {
+        b.mode = "rest";
+        b.timer = 4 / fury;
+        b.shotTimer = 0.7;
+      }
+    }
+  }
+}
+
 function updateBoss(dt) {
   const b = boss;
   b.age += dt;
@@ -1205,6 +1299,10 @@ function updateBoss(dt) {
   }
   if (b.type === "frog") {
     updateFrog(b, dt, fury);
+    return;
+  }
+  if (b.type === "kraken") {
+    updateKraken(b, dt, fury);
     return;
   }
 
@@ -1623,7 +1721,7 @@ function update(dt) {
   }
 
   if (boss) updateBoss(dt);
-  if (!running) return; // eaten with the last heart
+  if (!running) return; // the boss took the last heart
 
   for (const s of shots) {
     if (s.homing > 0) steer(s, dt);
@@ -2277,6 +2375,121 @@ function drawTongue(b) {
   dot(tip.x - 6, tip.y - 6, 5, "#ffccd5");
 }
 
+const krakenColors = (b) =>
+  [
+    ["#0096a7", "#00525c", "#80ffdb"],
+    ["#7b2cbf", "#3c096c", "#ff9ef5"],
+    ["#c9184a", "#640d2b", "#ffd60a"],
+  ][b.phase - 1];
+
+function drawKraken(b) {
+  const r = b.r;
+  const [skin, dark, glow] = krakenColors(b);
+  const excited = b.mode !== "rest";
+  ctx.save();
+  ctx.translate(b.x, b.y);
+
+  ctx.globalAlpha = 0.14 + Math.sin(b.age * 4) * 0.03;
+  dot(0, 0, r * 1.45, glow);
+  ctx.globalAlpha = 1;
+
+  // eight curling tentacles, each a chain of shrinking circles
+  const arm = (side, i, color, grow) => {
+    const startX = side * (0.14 + i * 0.17);
+    for (let t = 0; t <= 1; t += 0.05) {
+      const wave = Math.sin(b.age * (excited ? 6 : 2.6) + i * 1.3 - t * 4) * 0.16 * t;
+      const x = startX + side * t * (0.12 + i * 0.27) + wave;
+      const y = 0.42 + Math.sin(t * Math.PI * 0.75) * (1 - i * 0.16);
+      dot(x * r, y * r, r * (0.15 * (1 - t * 0.72) + grow), color);
+      if (!grow && Math.round(t * 20) % 3 === 1) dot(x * r, y * r, r * 0.055 * (1 - t * 0.6), glow);
+    }
+  };
+  for (let i = 3; i >= 0; i--) {
+    for (const side of [-1, 1]) {
+      arm(side, i, dark, 0.03);
+      arm(side, i, skin, 0);
+    }
+  }
+
+  // tall head
+  for (const [color, grow] of [[dark, 0.045], [skin, 0]]) {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.ellipse(0, -r * 0.22, r * (0.74 + grow), r * (0.8 + grow), 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(0, r * 0.32, r * (0.62 + grow), r * (0.32 + grow), 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // glowing spots that twinkle in turn
+  [[-0.38, -0.62, 0.08], [-0.12, -0.8, 0.06], [0.2, -0.74, 0.09], [0.45, -0.5, 0.06], [-0.55, -0.32, 0.05], [0.02, -0.52, 0.05]].forEach(([x, y, size], i) => {
+    ctx.globalAlpha = 0.55 + 0.45 * Math.sin(b.age * 4 + i);
+    dot(x * r, y * r, size * r, glow);
+  });
+  ctx.globalAlpha = 1;
+
+  for (const side of [-1, 1]) {
+    dot(side * r * 0.31, -r * 0.08, r * 0.24, dark);
+    drawEye(b, side * r * 0.31, -r * 0.08, r * 0.2, MAX_FORM);
+  }
+  // beak
+  const open = excited ? 0.12 : 0.05;
+  dot(0, r * 0.34, r * 0.17, "#1a0a1f");
+  shape("#ffb703", [-r * 0.13, r * 0.3], [r * 0.13, r * 0.3], [0, r * (0.42 - open)]);
+  shape("#e08e00", [-r * 0.1, r * (0.34 + open)], [r * 0.1, r * (0.34 + open)], [0, r * (0.42 + open)]);
+
+  if (b.flash > 0) {
+    ctx.globalAlpha = 0.45;
+    dot(0, -r * 0.1, r * 0.85, "#fff");
+  }
+  ctx.restore();
+  drawArms(b);
+}
+
+function drawArms(b) {
+  const [skin, dark, glow] = krakenColors(b);
+  if (b.mode === "warn") {
+    const near = 1 - Math.max(0, b.timer) / ARM_WARN_SECONDS;
+    for (const x of b.arms) {
+      const half = ARM_WIDTH / 2 + 6;
+      const fade = ctx.createLinearGradient(0, H, 0, H * 0.35);
+      fade.addColorStop(0, `rgba(255, 77, 109, ${0.25 + near * 0.35})`);
+      fade.addColorStop(1, "rgba(255, 77, 109, 0)");
+      ctx.fillStyle = fade;
+      ctx.fillRect(x - half, H * 0.35, half * 2, H * 0.65);
+      for (let i = 0; i < 9; i++) {
+        const rise = (b.age * 1.3 + i * 0.37) % 1;
+        ctx.globalAlpha = 1 - rise;
+        dot(x + Math.sin(i * 2.4 + b.age * 5) * half * 0.8, H - rise * 230, 4 + (i % 3) * 3, glow);
+      }
+      ctx.globalAlpha = 1;
+    }
+    return;
+  }
+  if (b.mode !== "grab") return;
+  const top = armTop(b);
+  for (const x of b.arms) {
+    const bend = (y) => Math.sin(b.age * 9 + y * 0.012) * 7;
+    const half = (y) => (ARM_WIDTH / 2) * clamp(0.35 + (y - top) / 260, 0.35, 1);
+    for (const [color, grow] of [[dark, 5], [skin, 0]]) {
+      for (let y = H + 20; y > top; y -= 9) dot(x + bend(y), y, half(y) + grow, color);
+    }
+    for (let y = H; y > top + 12; y -= 30) dot(x + bend(y), y, half(y) * 0.42, glow);
+  }
+}
+
+function drawInk(b) {
+  for (const blot of b.ink) {
+    ctx.globalAlpha = 0.72 * Math.min(1, blot.life / 1.2, (INK_SECONDS - blot.life) * 4);
+    for (let i = 0; i < 7; i++) {
+      const angle = i * 0.9 + blot.x;
+      const out = i === 0 ? 0 : blot.r * 0.55;
+      dot(blot.x + Math.cos(angle) * out, blot.y + Math.sin(angle) * out, blot.r * (i === 0 ? 0.8 : 0.45), "#10002b");
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+
 function drawBoss(b) {
   if (b.type === "flower") {
     drawFlower(b);
@@ -2284,6 +2497,10 @@ function drawBoss(b) {
   }
   if (b.type === "frog") {
     drawFrog(b);
+    return;
+  }
+  if (b.type === "kraken") {
+    drawKraken(b);
     return;
   }
   // drawn as a normal monster, scaled up
@@ -2768,6 +2985,7 @@ function draw() {
     drawShip();
     if (shielded && !warp) drawBubble();
   }
+  if (boss && boss.ink) drawInk(boss);
   for (const s of sparks) {
     ctx.globalAlpha = Math.min(1, s.life * 2);
     ctx.fillStyle = s.color;

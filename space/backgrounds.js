@@ -72,6 +72,12 @@ const paintBackground = (() => {
       clouds: [["#ffb703", 1, 0.1, 620], ["#fb8500", 0.9, 0.2, 420]],
       scene: (p) => p.glow(1, 0.05, 170, "#ffd166"),
     },
+    // a deep sea of stars
+    {
+      sky: ["#01161e", "#023047"],
+      clouds: [["#00b4d8", 0.2, 0.25, 460], ["#48bfe3", 0.85, 0.6, 420], ["#5e60ce", 0.5, 1, 520]],
+      scene: (p) => p.aurora(["#64dfdf", "#4ea8de"]),
+    },
   ];
 
   function painter(ctx, W, H) {

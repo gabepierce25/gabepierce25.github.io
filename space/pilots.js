@@ -381,6 +381,30 @@ const PILOTS = (() => {
         dot(g, 7.4, 9.4, 2.4, "#ff5d8f");
       },
     },
+    kraken: {
+      name: "Space Kraken",
+      boss: "kraken",
+      draw(g) {
+        // curling tentacles, a tall teal head and a beak
+        for (const side of [-1, 1]) {
+          for (const [x, tipX, tipY] of [[1.6, 2.6, 12.4], [4.4, 7.6, 11.6], [6.6, 12, 7.6]]) {
+            line(g, "#00525c", 4.4, [side * x, 4], [side * (x + 1), 8], [side * tipX, tipY]);
+            line(g, "#0096a7", 3, [side * x, 4], [side * (x + 1), 8], [side * tipX, tipY]);
+            dot(g, side * (x + 1), 8, 0.8, "#80ffdb");
+          }
+        }
+        oval(g, "#00525c", 0, -2, 9, 10.6);
+        oval(g, "#0096a7", 0, -2, 8.3, 9.9);
+        for (const [x, y, r] of [[-4, -8.4, 1], [0.4, -9.8, 0.9], [4.2, -7.6, 1.2], [-1.2, -6.4, 0.6]]) dot(g, x, y, r, "#80ffdb");
+        for (const side of [-1, 1]) {
+          dot(g, side * 3.6, -1.6, 2.7, "#ffe066");
+          dot(g, side * 3.3, -1.3, 1.3);
+          line(g, INK, 1.5, [side * 1, -3.4], [side * 6.2, -5]);
+        }
+        dot(g, 0, 4, 2.3, "#1a0a1f");
+        poly(g, "#ffb703", [-1.8, 3.2], [1.8, 3.2], [0, 5.6]);
+      },
+    },
     panda: {
       name: "Panda",
       cost: 15,
