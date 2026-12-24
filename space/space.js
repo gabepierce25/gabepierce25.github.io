@@ -34,13 +34,18 @@ const GOLD_HEART_LIVES = 5; // on top of the usual most
 const GOLD_CRATE_CHANCE = 1 / 10;
 const GOLD_CRATE_AMMO = 20; // plus the same upgrades a normal crate gets
 const MAX_FORM = 5; // monsters evolve once per level, up to this form
+const EYE_LASER_LEVEL = 7; // from here monsters fire lasers from their eyes
+const EYE_WARN_SECONDS = 0.9; // a thin line first, which locks on for the last part
+const EYE_LOCK_SECONDS = 0.4;
+const EYE_BEAM_SECONDS = 0.45;
+const ELITE_COLORS = ["#5f0f9e", "#0b7a75", "#b5400b", "#8d0b41", "#2b2d42"]; // every three levels from there
 const BANNER_SECONDS = 2.2;
 const BACKDROP_SECONDS = 1.5; // fade from one level's background to the next
 const BOSS_EVERY = 3; // a boss guards every third level
-const BOSS_NAMES = { cyclops: "Laser Cyclops", flower: "Space Sunflower", frog: "Space Frog", kraken: "Space Kraken", rex: "Mecha Rex", icedragon: "Ice Dragon", spider: "Space Spider", ghostship: "Ghost Pirate Ship" };
-const BOSS_ORDER = ["cyclops", "flower", "frog", "kraken", "rex", "icedragon", "spider", "ghostship"]; // one per galaxy, then around again
-const BOSS_TOUGHNESS = { cyclops: 1, flower: 1.4, frog: 1.3, kraken: 1.3, rex: 1.2, icedragon: 1.15, spider: 1.1, ghostship: 1.1 }; // multiplies its health
-const BOSS_BODY = { flower: "#ffc300", frog: "#38b000", kraken: "#0096a7", rex: "#52b788", icedragon: "#90e0ef", spider: "#7b2cbf", ghostship: "#80ffdb" }; // the cyclops changes color
+const BOSS_NAMES = { cyclops: "Laser Cyclops", flower: "Space Sunflower", frog: "Space Frog", kraken: "Space Kraken", rex: "Mecha Rex", icedragon: "Ice Dragon", spider: "Space Spider", ghostship: "Ghost Pirate Ship", urchin: "Space Sea Urchin" };
+const BOSS_ORDER = ["cyclops", "flower", "frog", "kraken", "rex", "icedragon", "spider", "ghostship", "urchin"]; // one per galaxy, then around again
+const BOSS_TOUGHNESS = { cyclops: 1, flower: 1.4, frog: 1.3, kraken: 1.3, rex: 1.2, icedragon: 1.15, spider: 1.1, ghostship: 1.1, urchin: 1.1 }; // multiplies its health
+const BOSS_BODY = { flower: "#ffc300", frog: "#38b000", kraken: "#0096a7", rex: "#52b788", icedragon: "#90e0ef", spider: "#7b2cbf", ghostship: "#80ffdb", urchin: "#9d4edd" }; // the cyclops changes color
 const TONGUE_WIDTH = 30;
 const TONGUE_AIM_SECONDS = 1; // the warning before the tongue comes out
 const TONGUE_LOCK_SECONDS = 0.4; // stops following the ship this long before
@@ -99,8 +104,8 @@ const restartBtn = document.getElementById("restart-btn");
 const startOverlay = document.getElementById("start-overlay");
 const startBtn = document.getElementById("start-btn");
 
-const TITLE_FONT = "Bungee, 'Arial Black', sans-serif";
-const TEXT_FONT = "Righteous, 'Trebuchet MS', sans-serif";
+const TITLE_FONT = "Orbitron, 'Arial Black', sans-serif";
+const TEXT_FONT = "Oxanium, 'Trebuchet MS', sans-serif";
 // canvas text doesn't wait for web fonts, so fetch them up front
 document.fonts.load(`20px ${TITLE_FONT}`);
 document.fonts.load(`20px ${TEXT_FONT}`);
@@ -213,15 +218,15 @@ const UPGRADES = {
 // ship that can be hit stays the same size, so upgrading is never a downside.
 const SHIPS = [
   { body: "#ffd60a", wings: "#e63946", size: 1 },
-  { body: "#3a86ff", wings: "#ffd60a", size: 1.08 },
-  { body: "#e63946", wings: "#f8f9fa", size: 1.18, stripe: "#f8f9fa" },
-  { body: "#2dc653", wings: "#ffb703", size: 1.4, stripe: "#ffb703", engines: true },
-  { body: "#9d4edd", wings: "#80ed99", size: 1.42, stripe: "#80ed99", engines: true },
-  { body: "#fb8500", wings: "#3a86ff", size: 1.44, stripe: "#3a86ff", engines: true },
-  { body: "#ced4da", wings: "#e63946", size: 1.47, stripe: "#e63946", engines: true },
-  { body: "#343a40", wings: "#ff1744", size: 1.5, stripe: "#ff1744", engines: true },
-  { body: "#ff4fa3", wings: "#f8f9fa", size: 1.54, stripe: "#f8f9fa", engines: true },
-  { body: "#ffc300", wings: "#fff3b0", size: 1.65, stripe: "#d00000", engines: true },
+  { body: "#3a86ff", wings: "#ffd60a", size: 1.05 },
+  { body: "#e63946", wings: "#f8f9fa", size: 1.1, stripe: "#f8f9fa" },
+  { body: "#2dc653", wings: "#ffb703", size: 1.15, stripe: "#ffb703", engines: true },
+  { body: "#9d4edd", wings: "#80ed99", size: 1.18, stripe: "#80ed99", engines: true },
+  { body: "#fb8500", wings: "#3a86ff", size: 1.2, stripe: "#3a86ff", engines: true },
+  { body: "#ced4da", wings: "#e63946", size: 1.22, stripe: "#e63946", engines: true },
+  { body: "#343a40", wings: "#ff1744", size: 1.25, stripe: "#ff1744", engines: true },
+  { body: "#ff4fa3", wings: "#f8f9fa", size: 1.28, stripe: "#f8f9fa", engines: true },
+  { body: "#ffc300", wings: "#fff3b0", size: 1.33, stripe: "#d00000", engines: true },
 ];
 
 // Spikes come with the first spaceship upgrade and improve with each one.
@@ -230,7 +235,9 @@ const AIM_AT = 4; // from here spiked meteors fly straight at monsters, and thro
 const WALL_BOUNCES = 5; // then a spiked meteor crumbles
 const BLOCK_SHOTS_AT = 7; // from here they stop monster shots too
 const STAB_SECONDS = 0.4; // between stabs at the same monster
-const spikeReach = (upgrades) => SHIPS[upgrades].size * 30 + 16 + upgrades * 3.2;
+// how far they stab, which is much further than they show until they're used
+const SPIKE_REACH = [46, 51.6, 57.8, 67.6, 71.4, 75.2, 79.3, 83.4, 87.8, 94.3];
+const spikeReach = (upgrades) => SPIKE_REACH[upgrades];
 // after stopping something the spikes need a moment: 3.2 seconds, down to 0.5
 const spikeRecharge = () => lerp(3.2, 0.5, (owned.ship - 1) / 8);
 
@@ -529,7 +536,7 @@ function levelUp() {
 // astronaut helmet that fires the bats' and ghosts' laser balls, then a space
 // frog that fires them too and eats the ship with its tongue, then a kraken whose
 // tentacles burst up from below, then a T. rex with rapid-fire guns, an ice
-// dragon, a giant spider and a ghost pirate ship. Then around again.
+// dragon, a giant spider, a ghost pirate ship and a sea urchin. Then around again.
 
 function spawnBoss() {
   const rank = level / BOSS_EVERY; // 1 for the first boss, 2 for the next...
@@ -1525,6 +1532,93 @@ function updateGhostShip(b, dt, fury) {
 
 const hidden = (b) => b.mode === "vanish";
 
+// ---------- the space sea urchin ----------
+// rest: bobs about shooting spines. puff, burst: swells up, then fires rings of
+// spines. aim, bounce, float: hurls itself at the ship and bounces off the walls,
+// then floats back up.
+
+const PUFF_SECONDS = 1.1;
+const SPINE = "#ff8fe0";
+
+function updateUrchin(b, dt, fury) {
+  b.roll = (b.roll || 0) + dt * (b.mode === "bounce" ? 7 : 0.4);
+  b.puff = (b.puff || 0) + ((b.mode === "puff" ? 1 : 0) - (b.puff || 0)) * Math.min(1, dt * 5);
+  const spines = (count, turn, speed) => {
+    for (let i = 0; i < count; i++) addShot(b, turn + (i / count) * Math.PI * 2, speed, SPINE, { r: 8, look: "spine" });
+    sound.play("web");
+  };
+
+  if (b.mode === "rest") {
+    b.sway += dt * 0.6 * fury;
+    const want = W / 2 + Math.sin(b.sway) * Math.max(0, W / 2 - b.r * 1.4);
+    b.x += clamp(want - b.x, -350 * dt, 350 * dt);
+    b.shotTimer -= dt;
+    if (b.shotTimer <= 0) {
+      const aim = Math.atan2(ship.y - b.y, ship.x - b.x);
+      const count = 2 + b.phase;
+      for (let i = 0; i < count; i++) addShot(b, aim + (i - (count - 1) / 2) * 0.24, 0.95, SPINE, { r: 8, look: "spine" });
+      b.shotTimer = 1.2 / fury;
+      sound.play("web");
+    }
+    if (b.timer <= 0) {
+      b.attack += 1;
+      b.mode = b.attack % 2 ? "puff" : "aim";
+      b.timer = PUFF_SECONDS;
+      sound.play("charge");
+    }
+  } else if (b.mode === "puff") {
+    if (b.timer <= 0) {
+      b.mode = "burst";
+      b.waves = 2 + b.phase;
+      b.turn = rand(0, 1);
+      b.timer = 0;
+      shake(0.4);
+    }
+  } else if (b.mode === "burst") {
+    if (b.timer <= 0) {
+      const count = 13 + b.phase;
+      spines(count, b.turn, 0.75);
+      b.turn += Math.PI / count; // the next ring fills the last one's gaps
+      b.waves -= 1;
+      b.timer = 0.6;
+      if (b.waves === 0) {
+        b.mode = "rest";
+        b.timer = 4 / fury;
+        b.shotTimer = 1.2;
+      }
+    }
+  } else if (b.mode === "aim") {
+    if (b.timer > 0.4) b.aim = Math.atan2(ship.y - b.y, ship.x - b.x);
+    if (b.timer <= 0) {
+      const speed = 400 + b.phase * 45;
+      b.vx = Math.cos(b.aim) * speed;
+      b.vy = Math.sin(b.aim) * speed;
+      b.mode = "bounce";
+      b.timer = 3.4 + b.phase * 0.6;
+      sound.play("splash");
+    }
+  } else if (b.mode === "bounce") {
+    move(b, dt);
+    const walls = [b.x < b.r && b.vx < 0, b.x > W - b.r && b.vx > 0, b.y < b.r + 45 && b.vy < 0, b.y > H - b.r * 0.9 && b.vy > 0];
+    if (walls[0] || walls[1]) b.vx *= -1;
+    if (walls[2] || walls[3]) b.vy *= -1;
+    if (walls.some(Boolean)) {
+      shake(0.15);
+      sound.play("clang");
+    }
+    if (ship.safe === 0 && Math.hypot(ship.x - b.x, ship.y - b.y) < b.r + SHIP_R * 0.6) hitShip();
+    if (b.timer <= 0) b.mode = "float";
+  } else {
+    const home = b.r + 65;
+    b.y = Math.max(home, b.y - 380 * dt);
+    if (b.y === home) {
+      b.mode = "rest";
+      b.timer = 4 / fury;
+      b.shotTimer = 0.7;
+    }
+  }
+}
+
 // ---------- the mecha rex ----------
 // rest: both guns fire bursts at the ship. spin: the barrels glow. storm: the guns
 // sweep across the board, with gaps between the bursts to slip through. hot: the
@@ -1619,8 +1713,8 @@ function updateBoss(dt) {
   const b = boss;
   b.age += dt;
   b.flash = Math.max(0, b.flash - dt);
-  // the spider moves itself while it's down on its thread
-  if (!["drop", "bite", "climb"].includes(b.mode)) b.y += (b.r + 65 - b.y) * Math.min(1, dt * 2);
+  // the spider and the urchin move themselves when they come down
+  if (!["drop", "bite", "climb", "bounce", "float"].includes(b.mode)) b.y += (b.r + 65 - b.y) * Math.min(1, dt * 2);
   b.shownHealth = Math.max(b.health, b.shownHealth - b.maxHealth * 0.25 * dt);
   const fury = 1 + (b.phase - 1) * 0.2;
   b.timer -= dt;
@@ -1640,7 +1734,7 @@ function updateBoss(dt) {
     updateRex(b, dt, fury);
     return;
   }
-  const update = { icedragon: updateIceDragon, spider: updateSpider, ghostship: updateGhostShip }[b.type];
+  const update = { icedragon: updateIceDragon, spider: updateSpider, ghostship: updateGhostShip, urchin: updateUrchin }[b.type];
   if (update) {
     update(b, dt, fury);
     return;
@@ -1837,7 +1931,50 @@ function shootAsteroid(a, power) {
 
 // every evolution makes them tougher
 function monsterHealth(m) {
-  return 1 + monsterForm() + (m.kind === "dragon" ? 1 : 0) + owned.ship;
+  return 1 + monsterForm() + (m.kind === "dragon" ? 1 : 0) + owned.ship + Math.min(10, Math.floor(veteran() / 2));
+}
+
+// levels past the last form: monsters keep gaining health and firing faster
+function veteran() {
+  return Math.max(0, level - MAX_FORM);
+}
+
+const monsterEye = (m) => ({ x: m.x, y: m.y - m.r * 0.2 });
+
+// returns true while the monster is busy with its laser
+function updateEyeLaser(m, dt) {
+  if (level < EYE_LASER_LEVEL) return false;
+  const eye = monsterEye(m);
+  const want = Math.atan2(ship.y - eye.y, ship.x - eye.x);
+  if (!m.laser) {
+    m.laserWait = (m.laserWait ?? rand(2, 4)) - dt;
+    const atOnce = level < 13 ? 1 : 2;
+    if (m.laserWait > 0 || monsters.filter((t) => t.laser).length >= atOnce) return false;
+    m.laser = { aim: want, time: EYE_WARN_SECONDS, firing: false };
+    sound.play("eyeCharge");
+    return true;
+  }
+  const laser = m.laser;
+  laser.time -= dt;
+  if (!laser.firing) {
+    if (laser.time > EYE_LOCK_SECONDS) laser.aim = want;
+    if (laser.time <= 0) {
+      laser.firing = true;
+      laser.time = EYE_BEAM_SECONDS;
+      sound.play("eyeBeam");
+    }
+    return true;
+  }
+  const dx = ship.x - eye.x;
+  const dy = ship.y - eye.y;
+  const along = dx * Math.cos(laser.aim) + dy * Math.sin(laser.aim);
+  const across = Math.abs(dy * Math.cos(laser.aim) - dx * Math.sin(laser.aim));
+  if (ship.safe === 0 && along > 0 && across < 7 + SHIP_R * 0.7) hitShip();
+  if (laser.time <= 0) {
+    m.laser = null;
+    m.laserWait = rand(3.2, 5) / (1 + Math.min(0.5, veteran() * 0.03));
+  }
+  return true;
 }
 
 function damageMonster(m, power) {
@@ -2045,9 +2182,11 @@ function update(dt) {
     m.age += dt;
     m.r = MONSTERS[m.kind].r * (1 + 0.08 * (form - 1));
     if (m.age > m.stay) {
+      m.laser = null;
       m.y -= 160 * dt; // gives up and flies off
       continue;
     }
+    if (updateEyeLaser(m, dt)) continue; // hovers while it fires
     const swoop = m.kind === "bat" ? Math.sin(m.age * 3) * 45 : 0;
     m.y += (m.homeY + swoop - m.y) * Math.min(1, dt * 2.5);
     m.x += m.vx * dt;
@@ -2057,7 +2196,7 @@ function update(dt) {
     if (m.reload <= 0) {
       MONSTERS[m.kind].shoot(m, form);
       sound.play(m.kind);
-      m.reload = lerp(1.9, 1.3, hard) * MONSTERS[m.kind].reload * rand(0.85, 1.2) / tuning() / (1 + owned.ship * 0.04);
+      m.reload = lerp(1.9, 1.3, hard) * MONSTERS[m.kind].reload * rand(0.85, 1.2) / tuning() / (1 + owned.ship * 0.04 + Math.min(0.4, veteran() * 0.02));
     }
   }
 
@@ -2392,9 +2531,44 @@ const DRAW_BODY = {
   },
 };
 
+// drawn from the monster's own center
+function drawEyeLaser(m) {
+  const { aim, time, firing } = m.laser;
+  const y = -m.r * 0.2;
+  const eyes = m.kind === "cyclops" ? [0] : [-m.r * 0.4, m.r * 0.4];
+  // both eyes meet at one beam a little way out
+  const meet = { x: Math.cos(aim) * m.r * 1.6, y: y + Math.sin(aim) * m.r * 1.6 };
+  const beam = (width, color) => {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    for (const x of eyes) {
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(meet.x, meet.y);
+      ctx.lineTo(meet.x + Math.cos(aim) * 1800, meet.y + Math.sin(aim) * 1800);
+      ctx.stroke();
+    }
+  };
+  if (firing) {
+    beam(24, "rgba(255, 0, 60, 0.25)");
+    beam(13, "#ff1744");
+    beam(5, "#fff");
+  } else {
+    beam(2.5, time <= EYE_LOCK_SECONDS ? "rgba(255, 23, 68, 0.9)" : "rgba(255, 23, 68, 0.4)");
+  }
+  for (const x of eyes) {
+    dot(x, y, m.r * (firing ? 0.3 : 0.2), "#ff1744");
+    dot(x, y, m.r * 0.11, "#fff");
+  }
+}
+
 function drawMonster(m) {
   const form = m.form || monsterForm();
-  const color = m.color || MONSTERS[m.kind].colors[form - 1];
+  const elite = !m.color && level >= EYE_LASER_LEVEL;
+  const tier = Math.floor((level - EYE_LASER_LEVEL) / BOSS_EVERY) % ELITE_COLORS.length;
+  const color = m.color || (elite ? ELITE_COLORS[tier] : MONSTERS[m.kind].colors[form - 1]);
   const r = m.r;
   ctx.save();
   ctx.translate(m.x, m.y);
@@ -2430,6 +2604,7 @@ function drawMonster(m) {
       [r * 0.45, -r * 0.8]
     );
   }
+  if (m.laser) drawEyeLaser(m);
   if (m.damage > 0) {
     // health left
     const left = 1 - m.damage / monsterHealth(m);
@@ -2448,6 +2623,11 @@ function drawSpecialShot(s) {
     shape("#0077b6", [x - r * 0.9, y - r * 1.8], [x + r * 0.9, y - r * 1.8], [x, y + r * 1.5]);
     shape(ICE, [x - r * 0.65, y - r * 1.6], [x + r * 0.65, y - r * 1.6], [x, y + r * 1.1]);
     shape("#fff", [x - r * 0.4, y - r * 1.5], [x - r * 0.05, y - r * 1.5], [x - r * 0.1, y + r * 0.3]);
+  } else if (s.look === "spine") {
+    const angle = Math.atan2(s.vy, s.vx);
+    const at = (along, across) => [x + Math.cos(angle) * along - Math.sin(angle) * across, y + Math.sin(angle) * along + Math.cos(angle) * across];
+    shape("#7b2cbf", at(19, 0), at(-14, 6.5), at(-14, -6.5));
+    shape(s.color, at(15, 0), at(-11, 3.6), at(-11, -3.6));
   } else if (s.look === "cannonball") {
     ctx.globalAlpha = 0.35;
     dot(x, y, r * 1.6, s.color);
@@ -3265,6 +3445,62 @@ function drawGhostShip(b) {
   ctx.restore();
 }
 
+function drawUrchin(b) {
+  const r = b.r * (1 + (b.puff || 0) * 0.16);
+  const { oval, poly } = bossPens(r);
+  const [skin, dark, tip] = [
+    ["#7b2cbf", "#2d0a4e", "#ff8fe0"],
+    ["#b5179e", "#4a0340", "#ffd60a"],
+    ["#d00000", "#470000", "#ffba08"],
+  ][b.phase - 1];
+  if (b.mode === "aim") {
+    // where it's about to throw itself
+    ctx.strokeStyle = b.timer <= 0.4 ? "rgba(255, 77, 109, 0.4)" : "rgba(255, 77, 109, 0.2)";
+    ctx.lineWidth = b.r * 1.7;
+    ctx.lineCap = "butt";
+    ctx.beginPath();
+    ctx.moveTo(b.x, b.y);
+    ctx.lineTo(b.x + Math.cos(b.aim) * 1800, b.y + Math.sin(b.aim) * 1800);
+    ctx.stroke();
+  }
+  ctx.save();
+  ctx.translate(b.x, b.y);
+  // two rows of spines that ripple
+  const spines = 22;
+  for (const row of [1, 0]) {
+    for (let i = 0; i < spines; i++) {
+      const angle = (b.roll || 0) * (row ? -0.6 : 1) + ((i + row / 2) / spines) * Math.PI * 2;
+      const length = (row ? 1.2 : 1.34) + Math.sin(b.age * 5 + i * 1.9) * 0.05 + (b.puff || 0) * 0.14;
+      const at = (turn, dist) => [Math.cos(angle + turn) * dist, Math.sin(angle + turn) * dist];
+      poly(dark, at(-0.13, 0.7), at(0, length), at(0.13, 0.7));
+      poly(row ? skin : tip, at(-0.05, 0.75), at(0, length - 0.07), at(0.05, 0.75));
+    }
+  }
+  oval(dark, 0, 0, 0.84, 0.84);
+  oval(skin, 0, 0, 0.78, 0.78);
+  // little glowing bumps in five stripes, like a real urchin's shell
+  for (let stripe = 0; stripe < 5; stripe++) {
+    for (const dist of [0.5, 0.62, 0.72]) {
+      const angle = (b.roll || 0) + (stripe / 5) * Math.PI * 2;
+      oval(tip, Math.cos(angle) * dist, Math.sin(angle) * dist, 0.035, 0.035);
+    }
+  }
+  for (const side of [-1, 1]) drawEye(b, side * r * 0.27, -r * 0.14, r * 0.2, MAX_FORM);
+  // five pointed teeth around a round mouth
+  const open = b.mode === "rest" ? 0.17 : 0.23;
+  oval("#1a0420", 0, 0.32, open, open);
+  for (let i = 0; i < 5; i++) {
+    const angle = -Math.PI / 2 + (i / 5) * Math.PI * 2;
+    const at = (turn, dist) => [Math.cos(angle + turn) * dist, 0.32 + Math.sin(angle + turn) * dist];
+    poly("#fff", at(-0.4, open), at(0.4, open), at(0, open * 0.35));
+  }
+  if (b.flash > 0) {
+    ctx.globalAlpha = 0.4;
+    dot(0, 0, r * 0.85, "#fff");
+  }
+  ctx.restore();
+}
+
 function drawBoss(b) {
   if (b.type === "flower") {
     drawFlower(b);
@@ -3278,7 +3514,7 @@ function drawBoss(b) {
     drawKraken(b);
     return;
   }
-  const paint = { rex: drawRex, icedragon: drawIceDragon, spider: drawSpider, ghostship: drawGhostShip }[b.type];
+  const paint = { rex: drawRex, icedragon: drawIceDragon, spider: drawSpider, ghostship: drawGhostShip, urchin: drawUrchin }[b.type];
   if (paint) {
     paint(b);
     return;
@@ -3524,19 +3760,22 @@ function drawLevel() {
 }
 
 // `ready` is 0 to 1: spikes pull in after stopping something, then grow back
-function paintSpikes(g, version, time, ready) {
-  const reach = spikeReach(version) * lerp(0.72, 1, ready);
-  const count = 9 + version;
+// Short and tidy by request: they only shoot out to their full reach when used.
+function paintSpikes(g, version, ready) {
+  const size = SHIPS[version].size;
+  const out = Math.max(0, 1 - ready * 7);
+  const reach = lerp(33 * size, spikeReach(version), out);
+  const count = 8;
   const [color, edge] =
     version >= BLOCK_SHOTS_AT ? ["#e0fbff", "#00e5ff"] : version >= AIM_AT ? ["#fff3c4", "#ffb703"] : ["#ffffff", "#868e96"];
   g.save();
-  g.rotate(time * 0.7);
+  g.rotate(Math.PI / 8);
   g.fillStyle = color;
   g.strokeStyle = edge;
-  g.lineWidth = 2;
+  g.lineWidth = 1.5;
   g.lineJoin = "round";
   const base = 20 * SHIPS[version].size;
-  const half = Math.min(0.2, 2 / count);
+  const half = 0.2;
   for (let i = 0; i < count; i++) {
     const angle = (i / count) * Math.PI * 2;
     g.beginPath();
@@ -3552,7 +3791,7 @@ function paintSpikes(g, version, time, ready) {
 
 // turning rays of gold light behind a legendary ship, and sparkles circling it
 function paintLegend(g, version, time) {
-  const reach = version > 0 ? spikeReach(version) * 1.15 : 58;
+  const reach = 58 * SHIPS[version].size;
   const alpha = g.globalAlpha;
   g.save();
   g.rotate(time * 0.5);
@@ -3586,20 +3825,7 @@ function paintLegend(g, version, time) {
 // draws a ship at 0, 0 on any canvas
 function paintShip(g, version, guns, time, spikesReady = 1, skin = skins.wearing) {
   if (SKINS[skin].legendary) paintLegend(g, version, time);
-  if (version > 0) {
-    // a glow that grows with every level
-    const glow = version >= BLOCK_SHOTS_AT ? "#48cae4" : version >= AIM_AT ? "#ffd166" : "#a5d8ff";
-    const alpha = g.globalAlpha;
-    g.globalAlpha = alpha * (0.05 + version * 0.012);
-    g.fillStyle = glow;
-    for (const part of [1.08, 0.85, 0.65]) {
-      g.beginPath();
-      g.arc(0, 0, spikeReach(version) * part, 0, Math.PI * 2);
-      g.fill();
-    }
-    g.globalAlpha = alpha;
-    paintSpikes(g, version, time, spikesReady);
-  }
+  if (version > 0) paintSpikes(g, version, spikesReady);
   const { body, wings, size, stripe, engines } = SHIPS[version];
   const poly = (color, ...points) => {
     g.fillStyle = color;
@@ -3657,7 +3883,7 @@ function paintShip(g, version, guns, time, spikesReady = 1, skin = skins.wearing
     }
     // extra gun barrels
     if (guns > 0) {
-      g.fillStyle = guns === 3 ? "#ff4d6d" : "#adb5bd";
+      g.fillStyle = guns === 3 ? "#dee2e6" : "#adb5bd";
       g.fillRect(side * 22 - 2.5, -12, 5, 26);
     }
   }
@@ -3729,9 +3955,9 @@ function shipPicture(version, guns, height, skin) {
   picture.height = 300;
   picture.style.height = `${height}px`;
   const g = picture.getContext("2d");
-  g.translate(120, version > 0 ? 150 : 138);
+  g.translate(120, 142);
   const legendary = SKINS[skin || skins.wearing].legendary;
-  const scale = version > 0 ? (legendary ? 95 : 116) / spikeReach(version) : legendary ? 1.8 : 2.2;
+  const scale = (legendary ? 1.8 : 2.2) / SHIPS[version].size ** 0.6;
   g.scale(scale, scale);
   paintShip(g, version, guns, 0, 1, skin);
   return picture;

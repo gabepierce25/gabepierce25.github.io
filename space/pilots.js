@@ -491,6 +491,32 @@ const PILOTS = (() => {
         for (const side of [-1, 1]) line(g, "#d8fff5", 0.8, [side * -2.6, -7.4], [side * 2.6, -10.6]);
       },
     },
+    urchin: {
+      name: "Space Sea Urchin",
+      boss: "urchin",
+      draw(g) {
+        for (let i = 0; i < 18; i++) {
+          const angle = (i / 18) * Math.PI * 2;
+          const at = (turn, dist) => [Math.cos(angle + turn) * dist, Math.sin(angle + turn) * dist];
+          poly(g, "#2d0a4e", at(-0.17, 7.6), at(0, 13), at(0.17, 7.6));
+          poly(g, "#ff8fe0", at(-0.07, 8), at(0, 12), at(0.07, 8));
+        }
+        dot(g, 0, 0, 8.6, "#2d0a4e");
+        dot(g, 0, 0, 8, "#7b2cbf");
+        for (const [x, y] of [[0, -6.4], [-3, -5.8], [3, -5.8], [-6.6, 1.6], [6.6, 1.6], [-5.4, 4], [5.4, 4]]) dot(g, x, y, 0.6, "#ff8fe0");
+        for (const side of [-1, 1]) {
+          dot(g, side * 3, -1.4, 2.3, "#ffe066");
+          dot(g, side * 2.8, -1.2, 1.1);
+          line(g, INK, 1.4, [side * 0.8, -3], [side * 5.4, -4.4]);
+        }
+        dot(g, 0, 3.8, 2.4, "#1a0420");
+        for (let i = 0; i < 5; i++) {
+          const angle = -Math.PI / 2 + (i / 5) * Math.PI * 2;
+          const at = (turn, dist) => [Math.cos(angle + turn) * dist, 3.8 + Math.sin(angle + turn) * dist];
+          poly(g, "#fff", at(-0.4, 2.4), at(0.4, 2.4), at(0, 0.9));
+        }
+      },
+    },
     panda: {
       name: "Panda",
       cost: 15,

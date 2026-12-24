@@ -165,6 +165,11 @@ const sound = (() => {
       hiss("lowpass", 600, t, 0.35, 0.7);
       tone("sine", 140, 45, t, 0.3, 0.5);
     },
+    eyeCharge: (t) => tone("sine", 300, 1100, t, 0.8, 0.1),
+    eyeBeam: (t) => {
+      tone("sawtooth", 900, 300, t, 0.4, 0.14);
+      hiss("bandpass", 2400, t, 0.35, 0.15);
+    },
     alarm: (t) => {
       for (let i = 0; i < 3; i++) tone("sawtooth", 420, 840, t + i * 0.42, 0.38, 0.2);
     },

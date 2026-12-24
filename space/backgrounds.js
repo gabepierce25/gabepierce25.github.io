@@ -108,6 +108,15 @@ const paintBackground = (() => {
         p.mountains("#021a17", 70);
       },
     },
+    // a coral reef in space
+    {
+      sky: ["#10002b", "#240046"],
+      clouds: [["#ff5d8f", 0.2, 1, 460], ["#48bfe3", 0.8, 0.5, 440], ["#c77dff", 0.4, 0.2, 380]],
+      scene: (p) => {
+        p.mountains("#5a1846", 150);
+        p.mountains("#2a0a33", 80);
+      },
+    },
   ];
 
   function painter(ctx, W, H) {
