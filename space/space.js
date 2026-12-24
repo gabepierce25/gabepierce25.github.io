@@ -458,7 +458,7 @@ function dropTokens(x, y, count) {
     coins.push({
       x: clamp(x + rand(-spread, spread), 24, W - 24),
       y: y + rand(-spread, spread) * 0.6,
-      r: 16,
+      r: 23,
       vx: 0,
       vy: rand(140, 180),
     });
