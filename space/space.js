@@ -23,6 +23,7 @@ const HARDEST_LEVEL = 6; // speeds and spawn rates reach full difficulty here
 const LEVEL_TUNING = { 1: 0.75, 2: 0.75, 3: 0.8, 4: 1.12, 5: 1.05 };
 const MAX_FORM = 5; // monsters evolve once per level, up to this form
 const BANNER_SECONDS = 2.2;
+const BACKDROP_SECONDS = 1.5; // fade from one level's background to the next
 const BOSS_EVERY = 5; // a boss guards every fifth level
 const BOSS_COLORS = ["#7209b7", "#0077b6", "#bc3908", "#343a40"]; // then around again
 const CHARGE_SECONDS = 1.2; // warning before the eye lasers fire
@@ -165,6 +166,7 @@ const held = new Set();
 let ship, asteroids, monsters, shots, lasers, crates, coins, sparks, tokensFound;
 let score, lives, elapsed, asteroidTimer, monsterTimer, lastFrame;
 let level, levelTime, bannerTime, bannerText, newKinds, ammo, reload, crateTimer, boss;
+let backdrop, oldBackdrop, backdropFade = 0;
 let best = Number(localStorage.getItem("spaceBest") || 0);
 let running = false;
 
@@ -177,6 +179,8 @@ function layout() {
     W = Math.round(H * clamp(areaW / areaH, MIN_ASPECT, MAX_ASPECT));
     canvas.width = W;
     canvas.height = H;
+    backdrop = paintBackground(level || START_LEVEL, W, H);
+    backdropFade = 0;
   }
   const scale = Math.min(areaW / W, areaH / H);
   boardWrap.style.width = `${Math.floor(W * scale)}px`;
@@ -255,6 +259,9 @@ function kindsFirstSeenAt(n) {
 
 function startLevel() {
   level += 1;
+  oldBackdrop = backdrop;
+  backdrop = paintBackground(level, W, H);
+  backdropFade = level === START_LEVEL ? 0 : BACKDROP_SECONDS;
   levelTime = 0;
   bannerTime = BANNER_SECONDS;
   newKinds.push(...kindsFirstSeenAt(level));
@@ -582,6 +589,7 @@ function placeShip(x, y) {
 function update(dt) {
   elapsed += dt;
   bannerTime = Math.max(0, bannerTime - dt);
+  backdropFade = Math.max(0, backdropFade - dt);
   // a boss level lasts until the boss is beaten
   if (!boss) levelTime += dt;
   if (levelTime >= LEVEL_SECONDS) levelUp();
@@ -1200,7 +1208,12 @@ function drawShip() {
 }
 
 function draw() {
-  ctx.clearRect(0, 0, W, H);
+  ctx.drawImage(backdrop, 0, 0);
+  if (backdropFade > 0) {
+    ctx.globalAlpha = backdropFade / BACKDROP_SECONDS;
+    ctx.drawImage(oldBackdrop, 0, 0);
+    ctx.globalAlpha = 1;
+  }
   drawStars();
   if (!ship) return;
   asteroids.forEach(drawAsteroid);

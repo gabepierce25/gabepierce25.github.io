@@ -51,7 +51,7 @@ The domain `gabepierce.com` is registered with **Squarespace**, not GitHub or a 
 ## Grayson's Spaceship Adventure details (`/space/`)
 
 - Made for Gabe's nephew, who plays on a Chromebook: check changes at about 1366×625 (a Chromebook window at 100% zoom) as well as phone size.
-- Files: `space.js` (game), `sound.js` (music and effects), `index.html`. Both scripts have their own `?v=N` to bump.
+- Files: `space.js` (game), `sound.js` (music and effects), `backgrounds.js` (one painted background per level, 10 of them, then they repeat; 5 and 10 are the boss ones), `index.html`. Each script has its own `?v=N` to bump.
 - **Board size:** always 720 units tall; the width follows the window shape (`layout()` in `space.js`, aspect 0.56 to 2), so it's wide on laptops and tall on phones, and always fits without scrolling. The shape is only picked between games; resizing or zooming mid-game just scales the board. Asteroid rate and monster cap depend on the width.
 - **Levels:** one every 20 seconds (except boss levels). Speeds and spawn rates top out at level 6, after which everything still speeds up 5% per level (max 50%).
 - **Per-level tuning:** `LEVEL_TUNING` in `space.js` makes single levels easier or harder. Levels 1 to 3 are eased and 4 and 5 toughened, by request after play-testing.
