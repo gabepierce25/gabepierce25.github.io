@@ -25,6 +25,10 @@ const MAX_FORM = 5; // monsters evolve once per level, up to this form
 const BANNER_SECONDS = 2.2;
 const BACKDROP_SECONDS = 1.5; // fade from one level's background to the next
 const BOSS_EVERY = 3; // a boss guards every third level
+const BOSS_NAMES = { cyclops: "Laser Cyclops", flower: "Space Flower" }; // they take turns
+const FLOWER_HEALTH = 1.4; // times as much as a cyclops would have
+const GATHER_SECONDS = 1.1; // the flower's petals glow before it sprays
+const BLOOM_SECONDS = 2.4;
 const BOSS_COLORS = ["#7209b7", "#0077b6", "#bc3908", "#343a40"]; // then around again
 const BOSS_HEALTH = 40; // for the first one
 const CHARGE_SECONDS = 1.2; // warning before the eye lasers fire
@@ -54,6 +58,7 @@ const overlayMsg = document.getElementById("overlay-msg");
 const muteBtn = document.getElementById("mute-btn");
 const fireBtn = document.getElementById("fire-btn");
 const shop = document.getElementById("shop");
+const upgradesPanel = document.getElementById("upgrades");
 const shopRows = document.getElementById("shop-rows");
 const shipSection = document.getElementById("ship-section");
 const skinCards = document.getElementById("skin-cards");
@@ -355,8 +360,8 @@ function startLevel() {
   newKinds.push(...kindsFirstSeenAt(level));
   sound.setLevel(level, level % BOSS_EVERY === 0);
   if (level % BOSS_EVERY === 0) {
-    bannerText = "BOSS: Laser Cyclops!";
     spawnBoss();
+    bannerText = `${boss.type === "flower" ? "SUPER BOSS" : "BOSS"}: ${BOSS_NAMES[boss.type]}!`;
   } else if (level === 1) {
     bannerText = "";
   } else {
@@ -372,14 +377,20 @@ function levelUp() {
   if (level <= MAX_FORM) for (const m of monsters) burst(m.x, m.y, "#fff");
 }
 
-// ---------- the boss: a giant cyclops with laser eyes ----------
+// ---------- the bosses ----------
+// A giant cyclops with laser eyes, then a super boss: a space flower in an
+// astronaut helmet that fires the bats' and ghosts' laser balls. Then around again.
 
 function spawnBoss() {
   const rank = level / BOSS_EVERY; // 1 for the first boss, 2 for the next...
-  const health = BOSS_HEALTH + 15 * (rank - 1) + 10 * owned.ship;
+  const type = rank % 2 ? "cyclops" : "flower";
+  const health = Math.round(
+    (BOSS_HEALTH + 15 * (rank - 1) + 10 * owned.ship) * (type === "flower" ? FLOWER_HEALTH : 1)
+  );
   boss = {
+    type,
     kind: "cyclops",
-    color: BOSS_COLORS[(rank - 1) % BOSS_COLORS.length],
+    color: type === "flower" ? "#ff5fa2" : BOSS_COLORS[(rank - 1) % BOSS_COLORS.length],
     rank,
     x: W / 2,
     y: -200,
@@ -393,7 +404,7 @@ function spawnBoss() {
     attack: 0,
     beams: 1,
     flash: 0,
-    mode: "rest", // rest, then charge, then beam, and around again
+    mode: "rest", // cyclops: rest, charge, beam. flower: rest, gather, bloom.
     timer: 3,
     shotTimer: 2.2,
     aim: Math.PI / 2,
@@ -549,6 +560,80 @@ function updateSpikes(dt) {
   }
 }
 
+const BAT_BALL = "#80ed99";
+const GHOST_BALL = "#4cc9f0";
+const FLOWER_ATTACKS = [
+  // bat balls: a wide fan
+  (b) => {
+    fan(b, 4 + b.phase, 0.26, BAT_BALL);
+    sound.play("bat");
+  },
+  // ghost balls: they curve after you
+  (b) => {
+    const count = 1 + b.phase;
+    for (let i = 0; i < count; i++) {
+      const angle = Math.PI / 2 + (i - (count - 1) / 2) * 0.7;
+      addShot(b, angle, 0.8, GHOST_BALL, { homing: 1.7 });
+    }
+    sound.play("ghost");
+  },
+  // both at once, in a ring from every petal
+  (b) => {
+    const count = 12 + b.phase * 2;
+    const start = rand(0, Math.PI * 2);
+    for (let i = 0; i < count; i++) {
+      addShot(b, start + (i / count) * Math.PI * 2, 0.75, i % 2 ? BAT_BALL : GHOST_BALL);
+    }
+    sound.play("bat");
+  },
+];
+
+function updateFlower(b, dt, fury) {
+  // floats in a lazy figure eight, slower while it sprays
+  b.sway += dt * 0.6 * fury * (b.mode === "rest" ? 1 : 0.35);
+  b.x = W / 2 + Math.sin(b.sway) * (W / 2 - b.r - 15);
+  b.y += Math.sin(b.sway * 2) * 14 * dt;
+
+  if (b.mode === "rest") {
+    b.shotTimer -= dt;
+    if (b.shotTimer <= 0) {
+      FLOWER_ATTACKS[b.attack % FLOWER_ATTACKS.length](b);
+      b.attack += 1;
+      b.shotTimer = 1.3 / fury;
+    }
+    if (b.timer <= 0) {
+      b.mode = "gather";
+      b.timer = GATHER_SECONDS;
+      sound.play("charge");
+    }
+  } else if (b.mode === "gather") {
+    if (b.timer <= 0) {
+      b.mode = "bloom";
+      b.timer = BLOOM_SECONDS;
+      b.shotTimer = 0;
+      b.aim = rand(0, Math.PI * 2);
+      shake(0.5);
+    }
+  } else {
+    // spinning arms of laser balls, with gaps to slip through
+    b.shotTimer -= dt;
+    if (b.shotTimer <= 0) {
+      const arms = 3 + b.phase;
+      for (let i = 0; i < arms; i++) {
+        addShot(b, b.aim + (i / arms) * Math.PI * 2, 0.7, i % 2 ? BAT_BALL : GHOST_BALL);
+      }
+      b.aim += 0.24;
+      b.shotTimer = 0.17;
+      sound.play("bat");
+    }
+    if (b.timer <= 0) {
+      b.mode = "rest";
+      b.timer = 4.2 / fury;
+      b.shotTimer = 0.9;
+    }
+  }
+}
+
 function updateBoss(dt) {
   const b = boss;
   b.age += dt;
@@ -557,6 +642,10 @@ function updateBoss(dt) {
   b.shownHealth = Math.max(b.health, b.shownHealth - b.maxHealth * 0.25 * dt);
   const fury = 1 + (b.phase - 1) * 0.2;
   b.timer -= dt;
+  if (b.type === "flower") {
+    updateFlower(b, dt, fury);
+    return;
+  }
 
   if (b.mode === "rest") {
     // drifts side to side, and stands still to use its lasers
@@ -1298,7 +1387,115 @@ function drawShot(s) {
   dot(s.x, s.y, s.r * 0.45, "#fff");
 }
 
+function drawFlower(b) {
+  const r = b.r;
+  const glow = b.mode === "gather" ? 1 - b.timer / GATHER_SECONDS : b.mode === "bloom" ? 1 : 0;
+  const petals = 10;
+  const spin = b.age * (0.35 + b.phase * 0.15) + (b.mode === "bloom" ? b.age * 1.2 : 0);
+  const [petal, edge] = [["#ff5fa2", "#c9184a"], ["#ff7b00", "#d00000"], ["#d00000", "#6a040f"]][b.phase - 1];
+  ctx.save();
+  ctx.translate(b.x, b.y);
+
+  // aura
+  ctx.globalAlpha = 0.14 + glow * 0.18 + Math.sin(b.age * 5) * 0.03;
+  dot(0, 0, r * 1.3, petal);
+  ctx.globalAlpha = 1;
+
+  // thorny stem that sways, with two leaves
+  const bend = Math.sin(b.age * 2) * r * 0.2;
+  ctx.strokeStyle = "#2d6a4f";
+  ctx.lineWidth = r * 0.15;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(0, r * 0.5);
+  ctx.quadraticCurveTo(bend, r * 1.05, -bend, r * 1.5);
+  ctx.stroke();
+  for (const side of [-1, 1]) {
+    ctx.fillStyle = "#40916c";
+    ctx.beginPath();
+    ctx.ellipse(side * r * 0.27, r * 1.24, r * 0.27, r * 0.1, side * -0.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // petals, each holding a laser ball
+  for (let i = 0; i < petals; i++) {
+    ctx.save();
+    ctx.rotate(spin + (i / petals) * Math.PI * 2);
+    ctx.fillStyle = i % 2 ? petal : edge;
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.12, -r * 0.4);
+    ctx.quadraticCurveTo(-r * 0.38, -r * 0.8, 0, -r * 1.08);
+    ctx.quadraticCurveTo(r * 0.38, -r * 0.8, r * 0.12, -r * 0.4);
+    ctx.fill();
+    const ball = i % 2 ? BAT_BALL : GHOST_BALL;
+    ctx.globalAlpha = 0.35;
+    dot(0, -r * 0.84, r * (0.1 + glow * 0.1), ball);
+    ctx.globalAlpha = 1;
+    dot(0, -r * 0.84, r * (0.055 + glow * 0.045), ball);
+    ctx.restore();
+  }
+
+  // face
+  dot(0, 0, r * 0.5, "#ffc300");
+  for (let i = 0; i < 9; i++) {
+    dot(Math.cos(i * 2.4) * r * 0.4, Math.sin(i * 2.4) * r * 0.4, r * 0.022, "#c77700");
+  }
+  for (const side of [-1, 1]) drawEye(b, side * r * 0.19, -r * 0.1, r * 0.13, MAX_FORM);
+  ctx.fillStyle = "#3a0310";
+  ctx.beginPath();
+  ctx.ellipse(0, r * 0.22, r * 0.23, r * (0.1 + glow * 0.07), 0, 0, Math.PI * 2);
+  ctx.fill();
+  for (const x of [-0.13, -0.04, 0.05, 0.14]) {
+    shape("#fff", [(x - 0.04) * r, r * 0.13], [(x + 0.04) * r, r * 0.13], [x * r, r * 0.23]);
+  }
+
+  // astronaut helmet: a glass bubble, a white collar, ear pads and an antenna
+  ctx.fillStyle = "rgba(173, 232, 244, 0.2)";
+  ctx.strokeStyle = "#f8f9fa";
+  ctx.lineWidth = r * 0.075;
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 0.62, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  for (const side of [-1, 1]) {
+    ctx.fillStyle = "#ced4da";
+    ctx.beginPath();
+    ctx.roundRect(side * r * 0.66 - r * 0.08, -r * 0.15, r * 0.16, r * 0.3, r * 0.05);
+    ctx.fill();
+  }
+  ctx.fillStyle = "#f8f9fa";
+  ctx.beginPath();
+  ctx.roundRect(-r * 0.42, r * 0.5, r * 0.84, r * 0.17, r * 0.07);
+  ctx.fill();
+  dot(-r * 0.2, r * 0.585, r * 0.04, "#ff1744");
+  dot(0, r * 0.585, r * 0.04, "#ffd60a");
+  dot(r * 0.2, r * 0.585, r * 0.04, "#38b000");
+  ctx.strokeStyle = "#f8f9fa";
+  ctx.lineWidth = r * 0.04;
+  ctx.beginPath();
+  ctx.moveTo(r * 0.3, -r * 0.55);
+  ctx.lineTo(r * 0.42, -r * 0.82);
+  ctx.stroke();
+  dot(r * 0.42, -r * 0.84, r * 0.06, Math.sin(b.age * 8) > 0 ? "#ff1744" : "#7a0016");
+  // shine on the glass
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.75)";
+  ctx.lineWidth = r * 0.05;
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 0.5, Math.PI * 1.1, Math.PI * 1.38);
+  ctx.stroke();
+
+  if (b.flash > 0) {
+    ctx.globalAlpha = 0.45;
+    dot(0, 0, r, "#fff");
+  }
+  ctx.restore();
+}
+
 function drawBoss(b) {
+  if (b.type === "flower") {
+    drawFlower(b);
+    return;
+  }
   // drawn as a normal monster, scaled up
   const small = 34;
   ctx.save();
@@ -1314,7 +1511,7 @@ function drawBoss(b) {
 }
 
 function drawBeams(b) {
-  if (b.mode === "rest") return;
+  if (b.type !== "cyclops" || b.mode === "rest") return;
   const eye = eyeOf(b);
   const charged = b.mode === "beam" ? 1 : 1 - b.timer / CHARGE_SECONDS;
   ctx.lineCap = "round";
@@ -1352,7 +1549,7 @@ function drawBossHealth(b) {
   ctx.textAlign = "center";
   ctx.fillStyle = b.phase === 3 ? "#ff4d6d" : "#fff";
   ctx.font = `800 ${wide ? 20 : 16}px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif`;
-  ctx.fillText("LASER CYCLOPS", x + width / 2, 25);
+  ctx.fillText(BOSS_NAMES[b.type].toUpperCase(), x + width / 2, 25);
   ctx.fillStyle = "#fff";
   ctx.fillRect(x - 4, y - 4, width + 8, 28);
   ctx.fillStyle = "#1a1a2e";
@@ -2020,7 +2217,7 @@ const keyDir = (e) => KEYS[e.key.length === 1 ? e.key.toLowerCase() : e.key];
 window.addEventListener("keydown", (e) => {
   // Enter plays again. The button isn't focused for you, because a player still
   // hammering Space when the game ends would restart it by accident.
-  if (e.key === "Enter" && !e.repeat && overlay.classList.contains("show") && shop.hidden && inventory.hidden && e.target === document.body) {
+  if (e.key === "Enter" && !e.repeat && overlay.classList.contains("show") && upgradesPanel.hidden && shop.hidden && inventory.hidden && e.target === document.body) {
     init();
     return;
   }
@@ -2072,6 +2269,18 @@ fireBtn.addEventListener("pointerdown", (e) => {
 fireBtn.addEventListener("lostpointercapture", () => held.delete("fire"));
 fireBtn.addEventListener("contextmenu", (e) => e.preventDefault());
 
+for (const button of document.querySelectorAll(".open-upgrades")) {
+  button.addEventListener("click", () => {
+    refreshShop();
+    upgradesPanel.hidden = false;
+    upgradesPanel.scrollTop = 0;
+  });
+}
+document.getElementById("upgrades-done").addEventListener("click", () => {
+  upgradesPanel.hidden = true;
+  showTokens(); // the start screen shows the ship as it is now
+  draw();
+});
 for (const button of document.querySelectorAll(".open-shop")) {
   button.addEventListener("click", () => {
     refreshShop();

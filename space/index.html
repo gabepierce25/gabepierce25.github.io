@@ -192,6 +192,7 @@
       }
 
       /* always in reach, even when the list scrolls */
+      #upgrades-done,
       #shop-done,
       #inventory-done {
         position: sticky;
@@ -204,6 +205,7 @@
       }
 
       /* room for the Done button in the corner */
+      #upgrades h2,
       #shop h2,
       #inventory h2 {
         max-width: calc(100% - 170px);
@@ -454,6 +456,7 @@
         color: #7a4600;
       }
 
+      #upgrades,
       #shop,
       #inventory {
         position: absolute;
@@ -471,6 +474,7 @@
         text-align: center;
       }
 
+      #upgrades[hidden],
       #shop[hidden],
       #inventory[hidden] {
         display: none;
@@ -478,6 +482,8 @@
 
       #shop h2,
       #shop p,
+      #upgrades h2,
+      #upgrades p,
       #inventory h2,
       #inventory p {
         margin: 0;
@@ -596,6 +602,7 @@
           <p id="overlay-msg"></p>
           <div class="buttons">
             <button id="restart-btn">Play Again</button>
+            <button class="secondary open-upgrades">Upgrades</button>
             <button class="secondary open-shop">Shop <span class="coin"></span> <span class="token-count">0</span></button>
             <button class="secondary open-inventory">Inventory</button>
           </div>
@@ -608,20 +615,25 @@
           <p class="how"><b>Fly:</b> arrow keys, WASD, or drag. <b>Shoot:</b> hold Space, or the FIRE button on touch screens. Ammo runs out, so grab the green crates.</p>
           <div class="buttons">
             <button id="start-btn">Start Game</button>
+            <button class="secondary open-upgrades">Upgrades</button>
             <button class="secondary open-shop">Shop <span class="coin"></span> <span class="token-count">0</span></button>
             <button class="secondary open-inventory">Inventory</button>
           </div>
+        </div>
+        <div id="upgrades" hidden>
+          <h2>Upgrades</h2>
+          <p>You have <span class="coin"></span> <b class="token-count">0</b> tokens</p>
+          <div id="shop-rows"></div>
+          <button id="upgrades-done">Done</button>
         </div>
         <div id="shop" hidden>
           <h2>Shop</h2>
           <p>You have <span class="coin"></span> <b class="token-count">0</b> tokens</p>
           <div id="shop-tabs">
-            <button type="button" data-section="ship-section" aria-pressed="true">Ship</button>
+            <button type="button" data-section="ship-section" aria-pressed="true">Ship Skins</button>
             <button type="button" data-section="pilot-section" aria-pressed="false">Pilots</button>
           </div>
           <div id="ship-section" class="shop-section">
-            <h3>Upgrades</h3>
-            <div id="shop-rows"></div>
             <h3>Skins (<span id="skin-count"></span>)</h3>
             <div id="skin-cards"></div>
           </div>
@@ -652,6 +664,6 @@
     <script src="backgrounds.js?v=3"></script>
     <script src="skins.js?v=8"></script>
     <script src="pilots.js?v=3"></script>
-    <script src="space.js?v=23"></script>
+    <script src="space.js?v=24"></script>
   </body>
 </html>
