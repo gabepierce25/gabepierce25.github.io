@@ -45,7 +45,7 @@ const BOSS_EVERY = 3; // a boss guards every third level
 const BOSS_NAMES = { cyclops: "Laser Cyclops", flower: "Space Sunflower", frog: "Space Frog", kraken: "Space Kraken", rex: "Mecha Rex", icedragon: "Ice Dragon", spider: "Space Spider", ghostship: "Ghost Pirate Ship", urchin: "Space Sea Urchin" };
 const BOSS_ORDER = ["cyclops", "flower", "frog", "kraken", "rex", "icedragon", "spider", "ghostship", "urchin"]; // one per galaxy, then around again
 const BOSS_TOUGHNESS = { cyclops: 1, flower: 1.4, frog: 1.3, kraken: 1.3, rex: 1.2, icedragon: 1.15, spider: 1.1, ghostship: 1.1, urchin: 1.1 }; // multiplies its health
-const BOSS_BODY = { flower: "#ffc300", frog: "#38b000", kraken: "#0096a7", rex: "#52b788", icedragon: "#90e0ef", spider: "#7b2cbf", ghostship: "#80ffdb", urchin: "#9d4edd" }; // the cyclops changes color
+const BOSS_BODY = { flower: "#ffc300", frog: "#38b000", kraken: "#0096a7", rex: "#52b788", icedragon: "#90e0ef", spider: "#7b2cbf", ghostship: "#80ffdb", urchin: "#9d6bff" }; // the cyclops changes color
 const TONGUE_WIDTH = 30;
 const TONGUE_AIM_SECONDS = 1; // the warning before the tongue comes out
 const TONGUE_LOCK_SECONDS = 0.4; // stops following the ship this long before
@@ -1538,7 +1538,7 @@ const hidden = (b) => b.mode === "vanish";
 // then floats back up.
 
 const PUFF_SECONDS = 1.1;
-const SPINE = "#ff8fe0";
+const SPINE = "#9d6bff";
 
 function updateUrchin(b, dt, fury) {
   b.roll = (b.roll || 0) + dt * (b.mode === "bounce" ? 7 : 0.4);
@@ -2626,7 +2626,7 @@ function drawSpecialShot(s) {
   } else if (s.look === "spine") {
     const angle = Math.atan2(s.vy, s.vx);
     const at = (along, across) => [x + Math.cos(angle) * along - Math.sin(angle) * across, y + Math.sin(angle) * along + Math.cos(angle) * across];
-    shape("#7b2cbf", at(19, 0), at(-14, 6.5), at(-14, -6.5));
+    shape("#e6dcff", at(20, 0), at(-14, 6), at(-14, -6));
     shape(s.color, at(15, 0), at(-11, 3.6), at(-11, -3.6));
   } else if (s.look === "cannonball") {
     ctx.globalAlpha = 0.35;
@@ -3449,9 +3449,9 @@ function drawUrchin(b) {
   const r = b.r * (1 + (b.puff || 0) * 0.16);
   const { oval, poly } = bossPens(r);
   const [skin, dark, tip] = [
-    ["#7b2cbf", "#2d0a4e", "#ff8fe0"],
-    ["#b5179e", "#4a0340", "#ffd60a"],
-    ["#d00000", "#470000", "#ffba08"],
+    ["#2b1747", "#0b0416", "#9d6bff"],
+    ["#4a1030", "#14030c", "#ff5c8a"],
+    ["#5a0a0a", "#170202", "#ff5400"],
   ][b.phase - 1];
   if (b.mode === "aim") {
     // where it's about to throw itself
@@ -3465,15 +3465,16 @@ function drawUrchin(b) {
   }
   ctx.save();
   ctx.translate(b.x, b.y);
-  // two rows of spines that ripple
-  const spines = 22;
-  for (const row of [1, 0]) {
+  // three rows of long, thin spines with glowing points
+  const spines = 20;
+  for (const row of [2, 1, 0]) {
     for (let i = 0; i < spines; i++) {
-      const angle = (b.roll || 0) * (row ? -0.6 : 1) + ((i + row / 2) / spines) * Math.PI * 2;
-      const length = (row ? 1.2 : 1.34) + Math.sin(b.age * 5 + i * 1.9) * 0.05 + (b.puff || 0) * 0.14;
+      const angle = (b.roll || 0) * (row === 1 ? -0.6 : 1) + ((i + row / 3) / spines) * Math.PI * 2;
+      const length = 1.22 + ((i * 7 + row * 3) % 5) * 0.06 + Math.sin(b.age * 3 + i * 1.9) * 0.02 + (b.puff || 0) * 0.14;
       const at = (turn, dist) => [Math.cos(angle + turn) * dist, Math.sin(angle + turn) * dist];
-      poly(dark, at(-0.13, 0.7), at(0, length), at(0.13, 0.7));
-      poly(row ? skin : tip, at(-0.05, 0.75), at(0, length - 0.07), at(0.05, 0.75));
+      poly(dark, at(-0.1, 0.7), at(0, length), at(0.1, 0.7));
+      poly(skin, at(-0.045, 0.75), at(0, length - 0.06), at(0.045, 0.75));
+      poly(tip, at(-0.014, length - 0.2), at(0, length), at(0.014, length - 0.2));
     }
   }
   oval(dark, 0, 0, 0.84, 0.84);
@@ -3485,15 +3486,21 @@ function drawUrchin(b) {
       oval(tip, Math.cos(angle) * dist, Math.sin(angle) * dist, 0.035, 0.035);
     }
   }
-  for (const side of [-1, 1]) drawEye(b, side * r * 0.27, -r * 0.14, r * 0.2, MAX_FORM);
-  // five pointed teeth around a round mouth
-  const open = b.mode === "rest" ? 0.17 : 0.23;
-  oval("#1a0420", 0, 0.32, open, open);
-  for (let i = 0; i < 5; i++) {
-    const angle = -Math.PI / 2 + (i / 5) * Math.PI * 2;
-    const at = (turn, dist) => [Math.cos(angle + turn) * dist, 0.32 + Math.sin(angle + turn) * dist];
-    poly("#fff", at(-0.4, open), at(0.4, open), at(0, open * 0.35));
+  // shadow over the top half, so the eyes glare out of the dark
+  ctx.globalAlpha = 0.45;
+  oval(dark, 0, -0.2, 0.66, 0.5);
+  ctx.globalAlpha = 1;
+  const glare = b.mode === "rest" ? 0 : 0.03;
+  for (const side of [-1, 1]) {
+    poly(tip, [side * 0.09, -0.02], [side * 0.5, -0.27], [side * 0.46, -0.04 + glare], [side * 0.22, 0.05 + glare]);
+    poly("#fff", [side * 0.2, -0.02], [side * 0.38, -0.13], [side * 0.36, -0.03 + glare], [side * 0.25, 0.01 + glare]);
+    poly(dark, [side * 0.27, -0.09], [side * 0.31, -0.11], [side * 0.31, 0.02 + glare], [side * 0.27, 0.03 + glare]);
   }
+  // a shut, grim beak that only parts when it attacks
+  const open = b.mode === "rest" ? 0 : 0.07;
+  poly(dark, [-0.24, 0.36], [0, 0.24], [0.24, 0.36], [0.13, 0.5 + open], [0, 0.56 + open], [-0.13, 0.5 + open]);
+  poly("#8d8a9b", [-0.18, 0.35], [0, 0.27], [0.18, 0.35], [0, 0.44]);
+  poly("#5c5a6b", [-0.14, 0.41 + open], [0, 0.47 + open], [0.14, 0.41 + open], [0, 0.54 + open]);
   if (b.flash > 0) {
     ctx.globalAlpha = 0.4;
     dot(0, 0, r * 0.85, "#fff");

@@ -495,26 +495,25 @@ const PILOTS = (() => {
       name: "Space Sea Urchin",
       boss: "urchin",
       draw(g) {
-        for (let i = 0; i < 18; i++) {
-          const angle = (i / 18) * Math.PI * 2;
+        for (let i = 0; i < 26; i++) {
+          const angle = (i / 26) * Math.PI * 2;
+          const reach = 11.6 + ((i * 7) % 4) * 0.45;
           const at = (turn, dist) => [Math.cos(angle + turn) * dist, Math.sin(angle + turn) * dist];
-          poly(g, "#2d0a4e", at(-0.17, 7.6), at(0, 13), at(0.17, 7.6));
-          poly(g, "#ff8fe0", at(-0.07, 8), at(0, 12), at(0.07, 8));
+          poly(g, "#0b0416", at(-0.12, 7.4), at(0, reach), at(0.12, 7.4));
+          poly(g, "#9d6bff", at(-0.03, 9), at(0, reach - 0.3), at(0.03, 9));
         }
-        dot(g, 0, 0, 8.6, "#2d0a4e");
-        dot(g, 0, 0, 8, "#7b2cbf");
-        for (const [x, y] of [[0, -6.4], [-3, -5.8], [3, -5.8], [-6.6, 1.6], [6.6, 1.6], [-5.4, 4], [5.4, 4]]) dot(g, x, y, 0.6, "#ff8fe0");
+        dot(g, 0, 0, 8.6, "#0b0416");
+        dot(g, 0, 0, 8, "#2b1747");
+        for (const [x, y] of [[0, -6.4], [-3, -5.8], [3, -5.8], [-6.6, 2.4], [6.6, 2.4], [-5, 5], [5, 5]]) dot(g, x, y, 0.45, "#9d6bff");
+        // narrow glaring eyes and a shut beak
         for (const side of [-1, 1]) {
-          dot(g, side * 3, -1.4, 2.3, "#ffe066");
-          dot(g, side * 2.8, -1.2, 1.1);
-          line(g, INK, 1.4, [side * 0.8, -3], [side * 5.4, -4.4]);
+          poly(g, "#9d6bff", [side * 0.9, -0.4], [side * 5.8, -3.6], [side * 5.4, -0.6], [side * 2.6, 0.6]);
+          poly(g, "#fff", [side * 2.2, -0.4], [side * 4.6, -1.9], [side * 4.3, -0.5], [side * 2.9, 0.1]);
+          poly(g, INK, [side * 3.1, -1], [side * 3.7, -1.4], [side * 3.7, -0.1], [side * 3.1, 0.1]);
         }
-        dot(g, 0, 3.8, 2.4, "#1a0420");
-        for (let i = 0; i < 5; i++) {
-          const angle = -Math.PI / 2 + (i / 5) * Math.PI * 2;
-          const at = (turn, dist) => [Math.cos(angle + turn) * dist, 3.8 + Math.sin(angle + turn) * dist];
-          poly(g, "#fff", at(-0.4, 2.4), at(0.4, 2.4), at(0, 0.9));
-        }
+        poly(g, "#0b0416", [-2.8, 3.6], [0, 2.2], [2.8, 3.6], [0, 6.2]);
+        poly(g, "#8d8a9b", [-2, 3.5], [0, 2.7], [2, 3.5], [0, 4.4]);
+        poly(g, "#5c5a6b", [-1.5, 4.2], [0, 4.9], [1.5, 4.2], [0, 5.6]);
       },
     },
     panda: {
