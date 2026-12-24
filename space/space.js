@@ -212,6 +212,13 @@ try {
   // unreadable save: just the classic look
 }
 
+// until one is picked, upgraded ships get the cool pilot
+let pilot = localStorage.getItem("spacePilot");
+if (!Object.hasOwn(PILOTS, pilot || "")) pilot = null;
+function pilotFor(version) {
+  return pilot || (version > 0 ? "cool" : "smiley");
+}
+
 const maxLives = () => START_LIVES + owned.ship;
 // most of the speed comes from the first three ships
 const shipSpeed = () => SHIP_SPEED * (1 + Math.min(3, owned.ship) * 0.1 + Math.max(0, owned.ship - 3) * 0.02);
@@ -1619,23 +1626,7 @@ function paintShip(g, version, guns, time, spikesReady = 1, skin = skins.wearing
   disc(0, 0, 15.5, "#fff3b0");
   disc(0, 0, 13, "#fff");
   disc(0, 0, 9.5, "#ffd166");
-  disc(-3.5, -2, 1.6, "#1a1a2e");
-  disc(3.5, -2, 1.6, "#1a1a2e");
-  g.strokeStyle = "#1a1a2e";
-  g.lineWidth = 1.6;
-  g.lineCap = "round";
-  g.beginPath();
-  g.arc(0, 0, 5, Math.PI * 0.15, Math.PI * 0.85);
-  g.stroke();
-  if (sleek) {
-    // cool shades
-    g.fillStyle = "#1a1a2e";
-    g.beginPath();
-    g.roundRect(-7.4, -4.6, 6.6, 4.8, 1.6);
-    g.roundRect(0.8, -4.6, 6.6, 4.8, 1.6);
-    g.fill();
-    g.fillRect(-8.5, -4.6, 17, 1.5);
-  }
+  PILOTS[pilotFor(version)].draw(g);
   g.restore();
 }
 
@@ -1833,6 +1824,35 @@ function skinCard(id) {
   return card;
 }
 
+// ---------- pilots ----------
+
+function pilotButton(id) {
+  const chosen = pilotFor(owned.ship) === id;
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = chosen ? "pilot chosen" : "pilot";
+  button.setAttribute("aria-pressed", String(chosen));
+  const face = document.createElement("canvas");
+  face.width = 120;
+  face.height = 120;
+  const g = face.getContext("2d");
+  g.translate(60, 60);
+  g.scale(5.8, 5.8);
+  g.fillStyle = "#ffd166";
+  g.beginPath();
+  g.arc(0, 0, 9.5, 0, Math.PI * 2);
+  g.fill();
+  PILOTS[id].draw(g);
+  button.append(face, PILOTS[id].name);
+  button.addEventListener("click", () => {
+    pilot = id;
+    localStorage.setItem("spacePilot", id);
+    showInventory();
+    document.querySelector(".pilot.chosen").focus();
+  });
+  return button;
+}
+
 // ---------- inventory ----------
 
 // the name stays on this device, like the rest of the save
@@ -1864,6 +1884,7 @@ function showInventory() {
       return item;
     })
   );
+  document.getElementById("pilots").replaceChildren(...Object.keys(PILOTS).map(pilotButton));
   // in shop order, only what you own
   const mine = Object.keys(SKINS).filter((id) => skins.owned.includes(id));
   document.getElementById("inventory-cards").replaceChildren(...mine.map(skinCard));

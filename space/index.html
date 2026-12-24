@@ -191,6 +191,69 @@
         color: #fff;
       }
 
+      /* always in reach, even when the list scrolls */
+      #shop-done,
+      #skins-done,
+      #inventory-done {
+        position: sticky;
+        top: 0;
+        z-index: 1;
+        order: -1;
+        flex: none;
+        align-self: flex-end;
+        margin-bottom: -50px;
+      }
+
+      /* room for the Done button in the corner */
+      #shop h2,
+      #skin-shop h2,
+      #inventory h2 {
+        max-width: calc(100% - 170px);
+        overflow-wrap: anywhere;
+      }
+
+      #inventory h3 {
+        margin: 0;
+        font-size: 18px;
+      }
+
+      #inventory {
+        gap: 10px;
+      }
+
+      #pilots {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 8px;
+      }
+
+      .pilot {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 4px;
+        width: 78px;
+        padding: 7px 4px;
+        border: 3px solid transparent;
+        background: #1d2a4d;
+        color: #fff;
+        font-size: 14px;
+      }
+
+      .pilot canvas {
+        width: 44px;
+        height: 44px;
+      }
+
+      .pilot:hover:enabled {
+        background: #2b3c6b;
+      }
+
+      .pilot.chosen {
+        border-color: #ffd60a;
+      }
+
       #inventory-cards {
         display: flex;
         flex-wrap: wrap;
@@ -538,6 +601,9 @@
           </form>
           <p><span class="coin"></span> <b class="token-count">0</b> tokens</p>
           <div id="inventory-stats"></div>
+          <h3>Pilot</h3>
+          <div id="pilots"></div>
+          <h3>Skins</h3>
           <div id="inventory-cards"></div>
           <button id="inventory-done">Done</button>
         </div>
@@ -547,6 +613,7 @@
     <script src="sound.js?v=5"></script>
     <script src="backgrounds.js?v=3"></script>
     <script src="skins.js?v=8"></script>
-    <script src="space.js?v=20"></script>
+    <script src="pilots.js?v=1"></script>
+    <script src="space.js?v=21"></script>
   </body>
 </html>
