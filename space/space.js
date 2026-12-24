@@ -2483,10 +2483,12 @@ setInterval(() => {
 function showSkins() {
   showTokens();
   document.getElementById("skin-count").textContent = skinsCollected();
-  skinCards.replaceChildren(...Object.keys(SKINS).map(skinCard));
+  skinCards.replaceChildren(...byPrice(SKINS).map(skinCard));
   if (!inventory.hidden) showInventory();
 }
 
+// shop order: cheapest first, by the usual price rather than any sale
+const byPrice = (things) => Object.keys(things).sort((a, b) => (things[a].cost || 0) - (things[b].cost || 0));
 const skinsCollected = () => `${skins.owned.length} of ${Object.keys(SKINS).length}`;
 
 // one skin with its picture and a buy or wear button, for the shop and the inventory
@@ -2541,7 +2543,7 @@ function showTrails() {
   const all = Object.keys(TRAILS).filter((id) => id !== "none");
   const have = all.filter((id) => trails.owned.includes(id));
   document.getElementById("trail-count").textContent = `${have.length} of ${all.length}`;
-  document.getElementById("trail-cards").replaceChildren(...Object.keys(TRAILS).map(trailCard));
+  document.getElementById("trail-cards").replaceChildren(...byPrice(TRAILS).map(trailCard));
 }
 
 function trailCard(id) {
@@ -2629,7 +2631,7 @@ function pilotPicture(id) {
 
 function showPilotShop() {
   showTokens();
-  const all = Object.keys(PILOTS);
+  const all = byPrice(PILOTS);
   document.getElementById("pilot-count").textContent = `${all.filter(hasPilot).length} of ${all.length}`;
   const forSale = all.filter((id) => PILOTS[id].cost);
   document.getElementById("pilot-cards").replaceChildren(...forSale.map(pilotCard));
@@ -2749,13 +2751,13 @@ function showInventory() {
     })
   );
   document.getElementById("pilots").replaceChildren(
-    ...Object.keys(PILOTS).filter(hasPilot).map(pilotButton)
+    ...byPrice(PILOTS).filter(hasPilot).map(pilotButton)
   );
   document.getElementById("inventory-trails").replaceChildren(
-    ...Object.keys(TRAILS).filter((id) => trails.owned.includes(id)).map(trailCard)
+    ...byPrice(TRAILS).filter((id) => trails.owned.includes(id)).map(trailCard)
   );
   // in shop order, only what you own
-  const mine = Object.keys(SKINS).filter((id) => skins.owned.includes(id));
+  const mine = byPrice(SKINS).filter((id) => skins.owned.includes(id));
   document.getElementById("inventory-cards").replaceChildren(...mine.map(skinCard));
 }
 

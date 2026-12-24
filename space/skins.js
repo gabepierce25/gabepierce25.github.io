@@ -170,6 +170,153 @@ const SKINS = (() => {
         g.restore();
       },
     },
+    racing: {
+      name: "Racing stripes",
+      cost: 20,
+      paint(g, time, body, trim) {
+        fill(g, body);
+        for (const [x, w] of [[-8, 5], [3, 5]]) {
+          g.fillStyle = "#ffffff";
+          g.fillRect(x - 1.2, -50, w + 2.4, 90);
+          g.fillStyle = trim === "#f8f9fa" ? contrast(body) : trim;
+          g.fillRect(x, -50, w, 90);
+        }
+      },
+    },
+    honeycomb: {
+      name: "Honeycomb",
+      cost: 30,
+      paint(g, time, body, trim) {
+        fill(g, body);
+        g.strokeStyle = contrast(body);
+        g.lineWidth = 1.5;
+        for (let row = 0; row < 12; row++) {
+          for (let col = 0; col < 7; col++) {
+            const x = -30 + col * 10.4 + (row % 2) * 5.2;
+            const y = -50 + row * 9;
+            const cell = Array.from({ length: 6 }, (_, i) => {
+              const angle = (i / 6) * Math.PI * 2 + Math.PI / 6;
+              return [x + Math.cos(angle) * 6, y + Math.sin(angle) * 6];
+            });
+            if ((row * 5 + col * 3) % 7 < 2) poly(g, trim, cell);
+            g.beginPath();
+            for (const [cx, cy] of cell) g.lineTo(cx, cy);
+            g.closePath();
+            g.stroke();
+          }
+        }
+      },
+    },
+    arcade: {
+      name: "Arcade pixels",
+      cost: 40,
+      paint(g, time, body, trim) {
+        fill(g, contrast(body));
+        const shades = [body, body, trim, "rgba(0, 0, 0, 0)", body];
+        const shift = Math.floor(time * 4);
+        for (let row = 0; row < 15; row++) {
+          for (let col = 0; col < 10; col++) {
+            g.fillStyle = shades[(row * 7 + col * 13 + ((row + shift) % 5 === 0 ? 2 : 0)) % 5];
+            g.fillRect(-30 + col * 6, -50 + row * 6, 5.4, 5.4);
+          }
+        }
+      },
+    },
+    circuit: {
+      name: "Circuit board",
+      cost: 55,
+      paint(g, time, body, trim) {
+        fill(g, body);
+        fill(g, "rgba(0, 0, 0, 0.5)");
+        g.lineWidth = 1.6;
+        const paths = [
+          [[-16, -50], [-16, -26], [-9, -19], [-9, 40]],
+          [[-3, -50], [-3, -34], [-14, -22], [-22, -22]],
+          [[4, -50], [4, -30], [13, -21], [13, 6], [22, 14]],
+          [[-24, 4], [-15, 12], [-15, 40]],
+          [[24, -6], [17, 1], [17, 22], [6, 32], [6, 40]],
+          [[-30, 26], [-4, 26], [4, 18], [30, 18]],
+        ];
+        paths.forEach((path, i) => {
+          const lit = Math.sin(time * 5 + i * 1.8) > 0;
+          g.strokeStyle = lit ? "#ffffff" : trim;
+          g.beginPath();
+          for (const [x, y] of path) g.lineTo(x, y);
+          g.stroke();
+          const [x, y] = path[2];
+          dot(g, x, y, 2.4, lit ? "#ffffff" : trim);
+        });
+      },
+    },
+    lava: {
+      name: "Lava",
+      cost: 70,
+      paint(g, time, body) {
+        // glowing cracks between dark rocks, with a hint of the ship's color
+        const heat = 0.5 + Math.sin(time * 3) * 0.5;
+        fill(g, heat > 0.5 ? "#ff7b00" : "#ff5400");
+        const rocks = [
+          [-14, -40, 11], [8, -38, 11], [-22, -20, 10], [0, -22, 9], [20, -20, 11], [-10, -5, 9],
+          [11, -4, 9], [-22, 8, 10], [0, 12, 9], [21, 12, 10], [-11, 25, 9], [10, 27, 9], [-26, 32, 8], [26, 32, 8],
+        ];
+        rocks.forEach(([x, y, r], i) => {
+          const rock = Array.from({ length: 7 }, (_, k) => {
+            const angle = (k / 7) * Math.PI * 2 + i;
+            const dist = r * (0.82 + ((i * 3 + k * 5) % 4) * 0.08);
+            return [x + Math.cos(angle) * dist, y + Math.sin(angle) * dist];
+          });
+          poly(g, body, rock);
+          poly(g, "rgba(20, 5, 5, 0.72)", rock);
+        });
+      },
+    },
+    neon: {
+      name: "Neon grid",
+      cost: 100,
+      paint(g, time, body, trim) {
+        fill(g, "#0b0221");
+        const glow = (color, width) => {
+          g.strokeStyle = color;
+          g.lineWidth = width;
+          g.beginPath();
+          for (let x = -28; x <= 28; x += 8) {
+            g.moveTo(x, -50);
+            g.lineTo(x, 40);
+          }
+          const slide = (time * 14) % 9;
+          for (let y = -58; y <= 40; y += 9) {
+            g.moveTo(-30, y + slide);
+            g.lineTo(30, y + slide);
+          }
+          g.stroke();
+        };
+        const color = body === "#343a40" ? trim : body;
+        g.save();
+        g.globalAlpha *= 0.4;
+        glow(color, 4);
+        g.restore();
+        glow(color, 1.3);
+      },
+    },
+    gold: {
+      name: "Solid gold",
+      cost: 150,
+      paint(g, time, body) {
+        const shine = ((time * 0.45) % 1) * 1.6 - 0.3;
+        const metal = g.createLinearGradient(-30, -30, 30, 30);
+        const stop = (at, color) => metal.addColorStop(Math.min(1, Math.max(0, at)), color);
+        stop(0, "#c98a00");
+        stop(shine - 0.18, "#f5b000");
+        stop(shine, "#fffbe0");
+        stop(shine + 0.18, "#f5b000");
+        stop(1, "#c98a00");
+        fill(g, metal);
+        // panel lines, with rivets in the ship's color
+        g.fillStyle = "rgba(122, 70, 0, 0.55)";
+        for (const y of [-26, 15]) g.fillRect(-30, y, 60, 1.6);
+        for (const y of [-29.5, 11.5]) for (let x = -26; x <= 26; x += 6.5) dot(g, x, y, 1.3, body);
+      },
+    },
     // the top prize: galaxy in the middle, a diamond nose, gold, and a bit of checkered
     grayson: {
       name: "Grayson",

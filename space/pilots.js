@@ -312,5 +312,125 @@ const PILOTS = (() => {
         for (const x of [-3, 0, 3]) poly(g, "#fff", [x - 1.1, 5.5], [x + 1.1, 5.5], [x, 7.6]);
       },
     },
+    panda: {
+      name: "Panda",
+      cost: 15,
+      draw(g) {
+        for (const side of [-1, 1]) dot(g, side * 7.4, -7.6, 3.6);
+        dot(g, 0, 0, 9.6, "#dee2e6");
+        dot(g, 0, 0, 9.2, "#fff");
+        for (const side of [-1, 1]) {
+          oval(g, INK, side * 3.9, -1.2, 2.7, 3.4, side * 0.5);
+          dot(g, side * 3.6, -1.6, 1.3, "#fff");
+          dot(g, side * 3.6, -1.4, 0.7);
+        }
+        oval(g, INK, 0, 3, 1.7, 1.1);
+        curve(g, 0, 3.8, 2.4, 0.15, 0.85);
+      },
+    },
+    wizard: {
+      name: "Wizard",
+      cost: 35,
+      draw(g) {
+        poly(g, "#e9ecef", [-7.4, 2.4], [7.4, 2.4], [3, 10], [0, 12.4], [-3, 10]);
+        dot(g, -3.2, 0, 1.4);
+        dot(g, 3.2, 0, 1.4);
+        curve(g, 0, 3, 2.3, 0.15, 0.85);
+        poly(g, "#5a189a", [-7, -3.4], [1.6, -13], [7, -3.4]);
+        oval(g, "#7b2cbf", 0, -3.2, 11, 2.2);
+        dot(g, -1.6, -6, 0.9, "#ffd60a");
+        dot(g, 1.8, -8.4, 0.8, "#ffd60a");
+        dot(g, 2.8, -5.6, 0.7, "#ffd60a");
+      },
+    },
+    zombie: {
+      name: "Zombie",
+      cost: 40,
+      draw(g) {
+        dot(g, 0, 0, 9.5, "#80b918");
+        poly(g, "#31572c", [-9, -3.4], [-7, -8.4], [-3.4, -6.6], [-1, -10], [2, -6.8], [5.4, -9], [9, -3.4], [0, -5]);
+        dot(g, -3.7, -0.8, 2.8, "#fff");
+        dot(g, 3.7, -0.8, 2, "#fff");
+        dot(g, -3.2, -0.4, 1);
+        dot(g, 4, -0.8, 0.8);
+        line(g, INK, 1.5, [-4.4, 5], [4.4, 4.4]);
+        for (const x of [-3, 0, 3]) line(g, INK, 0.9, [x, 3.4], [x, 6]);
+        line(g, "#31572c", 1, [5.4, 2.2], [8, 3.6]);
+      },
+    },
+    skeleton: {
+      name: "Skeleton",
+      cost: 60,
+      draw(g) {
+        dot(g, 0, 0, 13, "#343a40");
+        dot(g, 0, -1.8, 8.6, "#f8f9fa");
+        box(g, "#f8f9fa", -5, 3, 10, 7, 2);
+        oval(g, INK, -3.4, -1.8, 2.5, 2.8);
+        oval(g, INK, 3.4, -1.8, 2.5, 2.8);
+        dot(g, -3.2, -1.6, 0.9, "#00e5ff");
+        dot(g, 3.6, -1.6, 0.9, "#00e5ff");
+        poly(g, INK, [0, 1.2], [-1.2, 3.4], [1.2, 3.4]);
+        for (const x of [-2.6, 0, 2.6]) line(g, INK, 0.9, [x, 5.6], [x, 9]);
+      },
+    },
+    hero: {
+      name: "Superhero",
+      cost: 75,
+      draw(g) {
+        poly(g, "#3d2614", [-9, -2], [-7.6, -8], [0, -10.6], [7.6, -8], [9, -2], [5, -5.6], [1.6, -4.8], [-5, -5.6]);
+        // mask
+        g.fillStyle = "#d00000";
+        g.beginPath();
+        g.moveTo(-9.3, -3);
+        g.quadraticCurveTo(0, -4.8, 9.3, -3);
+        g.quadraticCurveTo(8.4, 3, 3.6, 2.2);
+        g.quadraticCurveTo(0, 0.4, -3.6, 2.2);
+        g.quadraticCurveTo(-8.4, 3, -9.3, -3);
+        g.fill();
+        oval(g, "#fff", -3.8, -0.9, 2.1, 1.6, 0.2);
+        oval(g, "#fff", 3.8, -0.9, 2.1, 1.6, -0.2);
+        dot(g, -3.4, -0.8, 0.9);
+        dot(g, 4, -0.8, 0.9);
+        curve(g, 0.6, 2, 4, 0.12, 0.75);
+      },
+    },
+    shark: {
+      name: "Shark",
+      cost: 120,
+      draw(g) {
+        poly(g, "#457b9d", [-3.4, -7.4], [1.6, -13], [4, -7]);
+        dot(g, 0, 0, 9.7, "#457b9d");
+        g.fillStyle = "#e9ecef";
+        g.beginPath();
+        g.arc(0, 0, 9.7, Math.PI * 0.06, Math.PI * 0.94);
+        g.quadraticCurveTo(0, -1.4, 9.5, 1.8);
+        g.fill();
+        dot(g, -5, -2.2, 1.5);
+        dot(g, 5, -2.2, 1.5);
+        dot(g, -4.6, -2.6, 0.5, "#fff");
+        dot(g, 5.4, -2.6, 0.5, "#fff");
+        // big toothy grin
+        g.fillStyle = "#9d0208";
+        g.beginPath();
+        g.arc(0, 2.6, 5.4, 0, Math.PI);
+        g.closePath();
+        g.fill();
+        for (let x = -4.4; x < 4.5; x += 2.2) poly(g, "#fff", [x - 1, 2.6], [x + 1.1, 2.6], [x, 4.8]);
+      },
+    },
+    cyclops: {
+      name: "Cyclops",
+      cost: 150,
+      draw(g) {
+        for (const side of [-1, 1]) poly(g, "#ffe8b0", [side * 7.8, -4], [side * 9.6, -12], [side * 3, -8.4]);
+        dot(g, 0, 0, 9.6, "#7209b7");
+        dot(g, 0, -1.8, 4.7, "#fff");
+        dot(g, 0, -1.5, 2.6, "#ff1744");
+        dot(g, 0, -1.5, 1.2);
+        dot(g, 1, -2.8, 0.8, "#fff");
+        curve(g, 0, 2.6, 4.2, 0.12, 0.88);
+        for (const side of [-1, 1]) poly(g, "#fff", [side * 3.2, 5], [side * 1.4, 5.8], [side * 2.4, 8]);
+      },
+    },
   };
 })();
