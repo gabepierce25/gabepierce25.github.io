@@ -170,5 +170,56 @@ const SKINS = (() => {
         g.restore();
       },
     },
+    // the top prize: galaxy in the middle, a diamond nose, gold, and a bit of checkered
+    grayson: {
+      name: "Grayson",
+      cost: 1000,
+      paint(g, time, body) {
+        const sky = g.createLinearGradient(-20, -28, 20, 14);
+        sky.addColorStop(0, "#10002b");
+        sky.addColorStop(0.35, "#7b2cbf");
+        sky.addColorStop(0.65, body);
+        sky.addColorStop(1, "#240046");
+        fill(g, sky);
+        for (let i = 0; i < 30; i++) {
+          const twinkle = 0.8 + Math.sin(time * 5 + i * 1.7) * 0.6;
+          dot(g, ((i * 37) % 48) - 24, ((i * 53) % 44) - 30, Math.max(0.3, twinkle), "#fff");
+        }
+
+        // diamond facets
+        const ice = ["#caf0f8", "#ffffff", "#48cae4", "#ade8f4"];
+        const sparkle = Math.floor(time * 3);
+        for (let row = 0; row < 2; row++) {
+          for (let col = 0; col < 8; col++) {
+            const x = -28 + col * 7;
+            const y = -39 + row * 7;
+            poly(g, ice[(row + col + sparkle) % 4], [[x, y], [x + 7, y], [x, y + 7]]);
+            poly(g, ice[(row * 3 + col) % 4], [[x + 7, y], [x + 7, y + 7], [x, y + 7]]);
+          }
+        }
+
+        // gold tip, seam and tail, with a shine that sweeps across
+        const shine = ((time * 0.5) % 1) * 1.6 - 0.3;
+        const gold = g.createLinearGradient(-30, 0, 30, 0);
+        const stop = (at, color) => gold.addColorStop(Math.min(1, Math.max(0, at)), color);
+        stop(0, "#f5b000");
+        stop(shine - 0.12, "#f5b000");
+        stop(shine, "#fff3b0");
+        stop(shine + 0.12, "#f5b000");
+        stop(1, "#f5b000");
+        g.fillStyle = gold;
+        g.fillRect(-30, -50, 60, 11);
+        g.fillRect(-30, -25, 60, 2.5);
+        g.fillRect(-30, 16, 60, 26);
+
+        // two rows of checkers above the gold
+        for (let row = 0; row < 2; row++) {
+          for (let col = 0; col < 15; col++) {
+            g.fillStyle = (row + col) % 2 ? "#1a1a1a" : "#ffffff";
+            g.fillRect(-30 + col * 4, 8 + row * 4, 4, 4);
+          }
+        }
+      },
+    },
   };
 })();

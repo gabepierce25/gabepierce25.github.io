@@ -1735,7 +1735,7 @@ function showSkins() {
       } else {
         const coin = document.createElement("span");
         coin.className = "coin";
-        button.append(coin, ` ${skin.cost}`);
+        button.append(coin, ` ${skin.cost.toLocaleString("en-US")}`);
         button.setAttribute("aria-label", `Buy the ${skin.name} skin for ${skin.cost} tokens`);
         button.disabled = tokens < skin.cost;
       }
