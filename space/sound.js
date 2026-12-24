@@ -142,6 +142,9 @@ const sound = (() => {
       tone("triangle", 1900, 1500, t, 0.25, 0.22);
       tone("square", 2750, 2500, t, 0.12, 0.07);
     },
+    gold: (t) => {
+      [72, 76, 79, 84, 88, 91].forEach((n, i) => tone("square", hz(n), hz(n), t + i * 0.06, 0.28, 0.13));
+    },
     heart: (t) => {
       [67, 72, 76].forEach((n, i) => tone("triangle", hz(n), hz(n), t + i * 0.08, 0.24, 0.35));
     },

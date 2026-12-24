@@ -28,6 +28,10 @@ const STAR_COLORS = ["#ffffff", "#ffc8dd", "#a2d2ff", "#fff3b0", "#caffbf", "#e0
 const HEART_SECONDS = 9; // between hearts floating in while you're hurt
 const BOSS_HEART_SECONDS = 15; // slower in boss fights
 const MONSTER_HEART_CHANCE = 0.25; // that a killed monster drops one
+const GOLD_HEART_CHANCE = 1 / 30;
+const GOLD_HEART_LIVES = 5; // on top of the usual most
+const GOLD_CRATE_CHANCE = 1 / 10;
+const GOLD_CRATE_AMMO = 20; // plus the same upgrades a normal crate gets
 const MAX_FORM = 5; // monsters evolve once per level, up to this form
 const BANNER_SECONDS = 2.2;
 const BACKDROP_SECONDS = 1.5; // fade from one level's background to the next
@@ -75,6 +79,12 @@ const startShip = document.getElementById("start-ship");
 const restartBtn = document.getElementById("restart-btn");
 const startOverlay = document.getElementById("start-overlay");
 const startBtn = document.getElementById("start-btn");
+
+const TITLE_FONT = "Bungee, 'Arial Black', sans-serif";
+const TEXT_FONT = "Righteous, 'Trebuchet MS', sans-serif";
+// canvas text doesn't wait for web fonts, so fetch them up front
+document.fonts.load(`20px ${TITLE_FONT}`);
+document.fonts.load(`20px ${TEXT_FONT}`);
 
 const KEYS = {
   ArrowUp: "up",
@@ -257,7 +267,7 @@ const shipTop = () => (owned.ship > 0 ? 70 : SHIP_TOP);
 const maxAmmo = () => MAX_AMMO + owned.ammo * 10;
 
 const held = new Set();
-let ship, asteroids, monsters, shots, lasers, crates, hearts, heartTimer, coins, sparks, tokensFound, spikeTimer;
+let ship, asteroids, monsters, shots, lasers, crates, hearts, heartTimer, coins, sparks, popUps, tokensFound, spikeTimer;
 let score, lives, elapsed, asteroidTimer, monsterTimer, lastFrame;
 let trailPoints = [], trailBits = [];
 let level, levelTime, bannerTime, bannerTitle, bannerText, bannerNote, firstLevel, newKinds, ammo, reload, crateTimer, boss;
@@ -347,6 +357,7 @@ function init(from) {
   heartTimer = HEART_SECONDS / 2;
   coins = [];
   tokensFound = 0;
+  popUps = [];
   spikeTimer = 0;
   shakeTime = 0;
   trailPoints = [];
@@ -380,10 +391,16 @@ function updateScoreboard() {
   scoreEl.textContent = score;
   bestEl.textContent = best;
   // two short rows once there are more than six
-  const icons = [...Array(lives).fill("❤️"), ...Array(maxLives() - lives).fill("🖤")];
+  const extra = Math.max(0, lives - maxLives()); // from gold hearts
+  const icons = [
+    ...Array(lives - extra).fill("❤️"),
+    ...Array(extra).fill("💛"),
+    ...Array(maxLives() - (lives - extra)).fill("🖤"),
+  ];
   const perRow = icons.length > 6 ? Math.ceil(icons.length / 2) : 6;
   livesEl.textContent = [icons.slice(0, perRow), icons.slice(perRow)].map((h) => h.join("")).join("\n").trim();
-  livesEl.classList.toggle("many", icons.length > 6);
+  if (icons.length > 16) livesEl.textContent = `❤️ × ${lives}`;
+  livesEl.classList.toggle("many", icons.length > 6 && icons.length <= 16);
   livesEl.setAttribute("aria-label", `${lives} of ${maxLives()} lives left`);
 }
 
@@ -592,7 +609,7 @@ function updateWarp(dt) {
       t.x += ((ship.x - t.x) / (dist || 1)) * step;
       t.y += ((ship.y - t.y) / (dist || 1)) * step;
       if (dist > 45 && !late) return true;
-      take();
+      take(t);
       return false;
     });
   coins = flyIn(coins, takeCoin);
@@ -639,7 +656,7 @@ function enterGalaxy() {
   ship.x = W / 2;
   ship.y = H * 0.8;
   ship.safe = SAFE_SECONDS;
-  lives = maxLives();
+  lives = Math.max(lives, maxLives());
   ammo = Math.max(ammo, START_AMMO + owned.ammo * 5);
   updateScoreboard();
   sound.startMusic();
@@ -658,15 +675,57 @@ function takeCoin() {
   sound.play("token");
 }
 
-function takeCrate() {
-  ammo = Math.min(maxAmmo(), ammo + CRATE_AMMO + owned.ammo * 5);
+function takeCrate(crate) {
+  if (crate.gold) {
+    // may go over the most you can normally carry
+    const amount = GOLD_CRATE_AMMO + owned.ammo * 5;
+    ammo += amount;
+    popUp(`+${amount} AMMO!`);
+    sound.play("gold");
+    return;
+  }
+  ammo = Math.max(ammo, Math.min(maxAmmo(), ammo + CRATE_AMMO + owned.ammo * 5));
   sound.play("pickup");
 }
 
-function takeHeart() {
-  lives = Math.min(maxLives(), lives + 1);
-  updateScoreboard();
+function takeHeart(heart) {
+  if (heart.gold) {
+    lives += GOLD_HEART_LIVES;
+    updateScoreboard();
+    popUp(`+${GOLD_HEART_LIVES} HEARTS!`);
+    sound.play("gold");
+    return;
+  }
+  healOne();
   sound.play("heart");
+}
+
+// gold hearts can take you over the usual most, and healing never takes that away
+function healOne() {
+  lives = Math.max(lives, Math.min(maxLives(), lives + 1));
+  updateScoreboard();
+}
+
+// a few words that float up from the ship
+function popUp(text) {
+  popUps.push({ text, x: ship.x, y: ship.y - 60, life: 1.6 });
+}
+
+function drawPopUp(p) {
+  ctx.globalAlpha = Math.min(1, p.life * 2);
+  ctx.font = `30px ${TITLE_FONT}`;
+  ctx.textAlign = "center";
+  ctx.lineJoin = "round";
+  ctx.lineWidth = 6;
+  ctx.strokeStyle = "#7a4600";
+  // keep it on the board near the edges
+  const half = ctx.measureText(p.text).width / 2 + 8;
+  const x = clamp(p.x, half, W - half);
+  const y = Math.max(40, p.y);
+  ctx.strokeText(p.text, x, y);
+  ctx.fillStyle = "#ffd60a";
+  ctx.fillText(p.text, x, y);
+  ctx.globalAlpha = 1;
 }
 
 function drawWarp() {
@@ -980,8 +1039,7 @@ function updateBoss(dt) {
 function angerBoss(phase) {
   boss.phase = phase;
   shots = [];
-  lives = Math.min(maxLives(), lives + 1);
-  updateScoreboard();
+  healOne();
   addCrate(boss.x - 70, boss.y);
   addCrate(boss.x + 70, boss.y);
   burst(boss.x, boss.y, "#ff1744");
@@ -1017,7 +1075,7 @@ function damageBoss(x, y, power) {
   dropTokens(boss.x, boss.y, BOSS_TOKENS);
   boss = null;
   shots = [];
-  lives = Math.min(maxLives(), lives + 1); // one heart back for winning
+  healOne(); // one heart back for winning
   sound.play("boom");
   addScore(100);
   startWarp();
@@ -1070,7 +1128,7 @@ function fire() {
 }
 
 function addCrate(x, y) {
-  crates.push({ x: clamp(x, 40, W - 40), y, r: 20, vx: 0, vy: 165 });
+  crates.push({ x: clamp(x, 40, W - 40), y, r: 20, vx: 0, vy: 165, gold: Math.random() < GOLD_CRATE_CHANCE });
 }
 
 function dropTokens(x, y, count) {
@@ -1091,7 +1149,7 @@ function saveTokens() {
 }
 
 function addHeart(x, y) {
-  hearts.push({ x: clamp(x, 40, W - 40), y, r: 20, vx: 0, vy: 150 });
+  hearts.push({ x: clamp(x, 40, W - 40), y, r: 20, vx: 0, vy: 150, gold: Math.random() < GOLD_HEART_CHANCE });
 }
 
 // big asteroids split in two, small ones are gone
@@ -1233,6 +1291,11 @@ function placeShip(x, y) {
 
 function update(dt) {
   flashTime = Math.max(0, flashTime - dt);
+  for (const p of popUps) {
+    p.y -= 45 * dt;
+    p.life -= dt;
+  }
+  popUps = popUps.filter((p) => p.life > 0);
   if (warp) {
     updateWarp(dt);
     return;
@@ -1363,7 +1426,7 @@ function update(dt) {
     // easier to grab than a hit is to take
     c.taken = Math.hypot(c.x - ship.x, c.y - ship.y) < c.r + 38;
     if (c.taken) {
-      takeCrate();
+      takeCrate(c);
     }
   }
   crates = crates.filter((c) => !c.taken && c.y < H + 30);
@@ -1372,7 +1435,7 @@ function update(dt) {
     move(h, dt);
     h.taken = Math.hypot(h.x - ship.x, h.y - ship.y) < h.r + 38;
     if (h.taken) {
-      takeHeart();
+      takeHeart(h);
     }
   }
   hearts = hearts.filter((h) => !h.taken && h.y < H + 30);
@@ -1864,7 +1927,7 @@ function drawBossHealth(b) {
   const y = 34;
   ctx.textAlign = "center";
   ctx.fillStyle = b.phase === 3 ? "#ff4d6d" : "#fff";
-  ctx.font = `800 ${wide ? 20 : 16}px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif`;
+  ctx.font = `${wide ? 20 : 15}px ${TITLE_FONT}`;
   ctx.fillText(BOSS_NAMES[b.type].toUpperCase(), x + width / 2, 25);
   ctx.fillStyle = "#fff";
   ctx.fillRect(x - 4, y - 4, width + 8, 28);
@@ -1881,13 +1944,13 @@ function drawBossHealth(b) {
 
 function drawHeart(h) {
   ctx.globalAlpha = 0.3 + Math.sin(elapsed * 8) * 0.12;
-  dot(h.x, h.y, h.r * 1.7, "#ff4d6d");
+  dot(h.x, h.y, h.r * (h.gold ? 2.2 : 1.7), h.gold ? "#ffd60a" : "#ff4d6d");
   ctx.globalAlpha = 1;
   ctx.save();
   ctx.translate(h.x, h.y);
-  const beat = 1 + Math.sin(elapsed * 8) * 0.08;
+  const beat = (h.gold ? 1.25 : 1) + Math.sin(elapsed * 8) * 0.08;
   ctx.scale(beat, beat);
-  ctx.fillStyle = "#ff1744";
+  ctx.fillStyle = h.gold ? "#ffc300" : "#ff1744";
   ctx.strokeStyle = "#fff";
   ctx.lineWidth = 3;
   ctx.lineJoin = "round";
@@ -1921,16 +1984,16 @@ function drawBolt(x, y, size, color) {
 
 function drawCrate(c) {
   ctx.globalAlpha = 0.3 + Math.sin(elapsed * 8) * 0.12;
-  dot(c.x, c.y, c.r * 1.7, "#80ed99");
+  dot(c.x, c.y, c.r * (c.gold ? 2.1 : 1.7), c.gold ? "#ffd60a" : "#80ed99");
   ctx.globalAlpha = 1;
-  ctx.fillStyle = "#2d6a4f";
-  ctx.strokeStyle = "#80ed99";
+  ctx.fillStyle = c.gold ? "#ffb703" : "#2d6a4f";
+  ctx.strokeStyle = c.gold ? "#fff3b0" : "#80ed99";
   ctx.lineWidth = 3;
   ctx.beginPath();
   ctx.roundRect(c.x - 18, c.y - 18, 36, 36, 6);
   ctx.fill();
   ctx.stroke();
-  drawBolt(c.x, c.y, 13, "#ffd60a");
+  drawBolt(c.x, c.y, 13, c.gold ? "#7a4600" : "#ffd60a");
 }
 
 function drawCoin(x, y, r, turn) {
@@ -1942,7 +2005,7 @@ function drawCoin(x, y, r, turn) {
   // G for Grayson
   ctx.fillStyle = "#7a4600";
   ctx.textAlign = "center";
-  ctx.font = `900 ${r * 1.35}px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif`;
+  ctx.font = `${r * 1.3}px ${TITLE_FONT}`;
   ctx.fillText("G", 0, r * 0.48);
   ctx.restore();
 }
@@ -1951,13 +2014,13 @@ function drawTokenCount() {
   drawCoin(22, 84, 11, 1);
   ctx.fillStyle = "#fff";
   ctx.textAlign = "left";
-  ctx.font = "700 22px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+  ctx.font = `22px ${TEXT_FONT}`;
   ctx.fillText(tokens, 38, 92);
-  ctx.font = "700 18px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+  ctx.font = `18px ${TEXT_FONT}`;
   ctx.fillStyle = "#e0aaff";
   ctx.fillText(`Galaxy ${galaxyOf(level)}`, 14, 119);
   if (username) {
-    ctx.font = "700 18px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+    ctx.font = `18px ${TEXT_FONT}`;
     ctx.fillStyle = "#ffd60a";
     ctx.fillText(username, 14, 144);
   }
@@ -1968,31 +2031,31 @@ function drawAmmo() {
   drawBolt(22, 53, 11, low ? "#ff4d6d" : "#ffd60a");
   ctx.fillStyle = low ? "#ff4d6d" : "#fff";
   ctx.textAlign = "left";
-  ctx.font = "700 22px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+  ctx.font = `22px ${TEXT_FONT}`;
   ctx.fillText(ammo === 0 ? "Out! Grab a green crate" : ammo, 38, 61);
 }
 
 function drawLevel() {
   ctx.fillStyle = "#fff";
   ctx.textAlign = "left";
-  ctx.font = "700 22px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+  ctx.font = `22px ${TEXT_FONT}`;
   ctx.fillText(`Level ${levelInGalaxy(level)}`, 14, 30);
   if (bannerTime === 0) return;
 
   ctx.globalAlpha = Math.min(1, bannerTime * 2);
   ctx.textAlign = "center";
   ctx.fillStyle = "#ffb703";
-  ctx.font = "800 60px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
-  if (W < 600 && bannerTitle.length > 10) ctx.font = ctx.font.replace("60px", "42px");
+  ctx.font = `60px ${TITLE_FONT}`;
+  if (W < 600 && bannerTitle.length > 10) ctx.font = ctx.font.replace("60px", "32px");
   ctx.fillText(bannerTitle, W / 2, H * 0.45);
   if (bannerText) {
     ctx.fillStyle = "#fff";
-    ctx.font = "700 26px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+    ctx.font = `26px ${TEXT_FONT}`;
     ctx.fillText(bannerText, W / 2, H * 0.45 + 42);
   }
   if (bannerNote) {
     ctx.fillStyle = "#80ed99";
-    ctx.font = "700 24px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+    ctx.font = `24px ${TEXT_FONT}`;
     ctx.fillText(bannerNote, W / 2, H * 0.45 + 78);
   }
   ctx.globalAlpha = 1;
@@ -2257,6 +2320,7 @@ function draw() {
     ctx.fillRect(0, 0, W, H);
   }
   if (boss) drawBossHealth(boss);
+  popUps.forEach(drawPopUp);
   drawLevel();
   drawAmmo();
   drawTokenCount();
@@ -2267,7 +2331,7 @@ function draw() {
 function showTokens() {
   for (const el of document.querySelectorAll(".token-count")) el.textContent = tokens;
   // the start screen shows the ship you own
-  startShip.replaceChildren(shipPicture(owned.ship, owned.guns, Math.min(170, innerHeight * 0.26)));
+  startShip.replaceChildren(shipPicture(owned.ship, owned.guns, Math.min(innerWidth < 600 ? 110 : 170, innerHeight * 0.26)));
 }
 
 function showShop() {
