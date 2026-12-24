@@ -152,6 +152,45 @@
         display: block;
       }
 
+      #skin-cards {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+        gap: 10px;
+        width: 100%;
+        max-width: 860px;
+      }
+
+      .skin-card {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 6px;
+        padding: 8px;
+        background: #1d2a4d;
+        border: 3px solid transparent;
+        border-radius: 8px;
+        font-size: 15px;
+      }
+
+      .skin-card.wearing {
+        border-color: #ffd60a;
+      }
+
+      .skin-card button {
+        width: 100%;
+        padding: 7px 8px;
+      }
+
+      .skin-card .coin {
+        border-color: #8a5a00;
+      }
+
+      #lives.many {
+        font-size: 13px;
+        line-height: 1.15;
+        white-space: pre;
+      }
+
       .shop-ship {
         flex: none;
         margin: -6px 0 -6px auto;
@@ -223,7 +262,8 @@
         color: #7a4600;
       }
 
-      #shop {
+      #shop,
+      #skin-shop {
         position: absolute;
         inset: 0;
         z-index: 2;
@@ -239,12 +279,15 @@
         text-align: center;
       }
 
-      #shop[hidden] {
+      #shop[hidden],
+      #skin-shop[hidden] {
         display: none;
       }
 
       #shop h2,
-      #shop p {
+      #shop p,
+      #skin-shop h2,
+      #skin-shop p {
         margin: 0;
       }
 
@@ -362,6 +405,7 @@
           <div class="buttons">
             <button id="restart-btn">Play Again</button>
             <button class="secondary open-shop">Upgrades <span class="coin"></span> <span class="token-count">0</span></button>
+            <button class="secondary open-skins">Skins</button>
           </div>
         </div>
         <div id="start-overlay">
@@ -372,6 +416,7 @@
           <div class="buttons">
             <button id="start-btn">Start Game</button>
             <button class="secondary open-shop">Upgrades <span class="coin"></span> <span class="token-count">0</span></button>
+            <button class="secondary open-skins">Skins</button>
           </div>
         </div>
         <div id="shop" hidden>
@@ -380,11 +425,18 @@
           <div id="shop-rows"></div>
           <button id="shop-done">Done</button>
         </div>
+        <div id="skin-shop" hidden>
+          <h2>Ship Skins</h2>
+          <p>You have <span class="coin"></span> <b class="token-count">0</b> tokens. Skins collected: <b id="skin-count"></b></p>
+          <div id="skin-cards"></div>
+          <button id="skins-done">Done</button>
+        </div>
       </div>
     </div>
 
     <script src="sound.js?v=5"></script>
     <script src="backgrounds.js?v=3"></script>
-    <script src="space.js?v=13"></script>
+    <script src="skins.js?v=1"></script>
+    <script src="space.js?v=14"></script>
   </body>
 </html>

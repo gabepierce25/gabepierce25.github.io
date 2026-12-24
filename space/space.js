@@ -55,6 +55,8 @@ const muteBtn = document.getElementById("mute-btn");
 const fireBtn = document.getElementById("fire-btn");
 const shop = document.getElementById("shop");
 const shopRows = document.getElementById("shop-rows");
+const skinShop = document.getElementById("skin-shop");
+const skinCards = document.getElementById("skin-cards");
 const startShip = document.getElementById("start-ship");
 const restartBtn = document.getElementById("restart-btn");
 const startOverlay = document.getElementById("start-overlay");
@@ -150,12 +152,12 @@ const UPGRADES = {
       "Blue ship: spikes stab monsters and launch meteors, +1 heart",
       "Red ship: sharper spikes, +1 heart",
       "Giant green ship: sharper spikes, +1 heart",
-      "Purple ship: launched meteors chase and pierce monsters",
-      "Orange ship: longer, sharper spikes",
-      "Silver ship: longer, sharper spikes",
-      "Black ship: spikes block monster shots too",
-      "Pink ship: longer, sharper spikes",
-      "Golden mega ship: the ultimate spikes",
+      "Purple ship: launched meteors chase and pierce monsters, +1 heart",
+      "Orange ship: longer, sharper spikes, +1 heart",
+      "Silver ship: longer, sharper spikes, +1 heart",
+      "Black ship: spikes block monster shots too, +1 heart",
+      "Pink ship: longer, sharper spikes, +1 heart",
+      "Golden mega ship: the ultimate spikes, +1 heart",
     ],
   },
   guns: {
@@ -198,8 +200,18 @@ try {
   // unreadable save: start without upgrades
 }
 
-// hearts and most of the speed come from the first three ships
-const maxLives = () => START_LIVES + Math.min(3, owned.ship);
+// skins only change how the ship looks
+const skins = { owned: ["classic"], wearing: "classic" };
+try {
+  const saved = JSON.parse(localStorage.getItem("spaceSkins")) || {};
+  for (const id of saved.owned || []) if (SKINS[id] && !skins.owned.includes(id)) skins.owned.push(id);
+  if (skins.owned.includes(saved.wearing)) skins.wearing = saved.wearing;
+} catch {
+  // unreadable save: just the classic look
+}
+
+const maxLives = () => START_LIVES + owned.ship;
+// most of the speed comes from the first three ships
 const shipSpeed = () => SHIP_SPEED * (1 + Math.min(3, owned.ship) * 0.1 + Math.max(0, owned.ship - 3) * 0.02);
 // with spikes the ship may fly right up to the monsters to stab them
 const shipTop = () => (owned.ship > 0 ? 70 : SHIP_TOP);
@@ -268,7 +280,11 @@ function init() {
 function updateScoreboard() {
   scoreEl.textContent = score;
   bestEl.textContent = best;
-  livesEl.textContent = "❤️".repeat(lives) + "🖤".repeat(maxLives() - lives);
+  // two short rows once there are more than six
+  const hearts = [...Array(lives).fill("❤️"), ...Array(maxLives() - lives).fill("🖤")];
+  const perRow = hearts.length > 6 ? Math.ceil(hearts.length / 2) : 6;
+  livesEl.textContent = [hearts.slice(0, perRow), hearts.slice(perRow)].map((h) => h.join("")).join("\n").trim();
+  livesEl.classList.toggle("many", hearts.length > 6);
   livesEl.setAttribute("aria-label", `${lives} of ${maxLives()} lives left`);
 }
 
@@ -1411,7 +1427,7 @@ function paintSpikes(g, version, time, ready) {
   const reach = spikeReach(version) * lerp(0.72, 1, ready);
   const count = 9 + version;
   const [color, edge] =
-    version >= BLOCK_SHOTS_AT ? ["#e0fbff", "#00e5ff"] : version >= AIM_AT ? ["#fff3c4", "#ffb703"] : ["#ffffff", "#ff8fab"];
+    version >= BLOCK_SHOTS_AT ? ["#e0fbff", "#00e5ff"] : version >= AIM_AT ? ["#fff3c4", "#ffb703"] : ["#ffffff", "#868e96"];
   g.save();
   g.rotate(time * 0.7);
   g.fillStyle = color;
@@ -1434,10 +1450,10 @@ function paintSpikes(g, version, time, ready) {
 }
 
 // draws a ship at 0, 0 on any canvas
-function paintShip(g, version, guns, time, spikesReady = 1) {
+function paintShip(g, version, guns, time, spikesReady = 1, skin = skins.wearing) {
   if (version > 0) {
     // a glow that grows with every level
-    const glow = version >= BLOCK_SHOTS_AT ? "#48cae4" : version >= AIM_AT ? "#ffd166" : "#ffafcc";
+    const glow = version >= BLOCK_SHOTS_AT ? "#48cae4" : version >= AIM_AT ? "#ffd166" : "#a5d8ff";
     const alpha = g.globalAlpha;
     g.globalAlpha = alpha * (0.05 + version * 0.012);
     g.fillStyle = glow;
@@ -1475,79 +1491,63 @@ function paintShip(g, version, guns, time, spikesReady = 1) {
     }
   }
 
-  const fancy = version > 0;
-  const star = (x, y, r, color) => {
-    const points = Array.from({ length: 10 }, (_, i) => {
-      const angle = (i / 10) * Math.PI * 2 - Math.PI / 2;
-      const dist = i % 2 ? r * 0.48 : r;
-      return [x + Math.cos(angle) * dist, y + Math.sin(angle) * dist];
-    });
-    poly(color, ...points);
-  };
+  const sleek = version > 0;
   for (const side of [-1, 1]) {
-    if (fancy) {
-      // soft, rounded wings with a star on each
-      g.fillStyle = wings;
-      g.beginPath();
-      g.ellipse(side * 23, 17, 14, 9.5, side * 0.75, 0, Math.PI * 2);
-      g.fill();
+    if (sleek) {
+      // swept-back jet wings with a colored edge, and a small tail fin
+      const span = 36 + version * 0.6;
+      poly(wings, [side * 12, -8], [side * span, 16], [side * span, 25], [side * 14, 21]);
+      poly("rgba(0, 0, 0, 0.25)", [side * 14, 14], [side * span, 21], [side * span, 25], [side * 14, 21]);
+      poly(wings, [side * 7, 20], [side * 17, 34], [side * 7, 31]);
     } else {
       poly(wings, [side * 16, 2], [side * 32, 28], [side * 12, 24]);
     }
     if (engines) {
-      g.fillStyle = "#adb5bd";
+      g.fillStyle = "#6c757d";
       g.beginPath();
-      g.roundRect(side * 23 - 5, 10, 10, 18, 5);
+      g.roundRect(side * 23 - 5, 8, 10, 20, 4);
       g.fill();
     }
     // extra gun barrels
     if (guns > 0) {
       g.fillStyle = guns === 3 ? "#ff4d6d" : "#adb5bd";
-      g.beginPath();
-      g.roundRect(side * 22 - 3, -10, 6, 28, 3);
-      g.fill();
+      g.fillRect(side * 22 - 2.5, -12, 5, 26);
     }
-    if (fancy) star(side * 27, 18, 5.5, "#fff");
   }
 
-  if (fancy) {
-    // antenna with a bobbing ball
-    const bob = Math.sin(time * 5) * 2;
-    g.strokeStyle = "#f8f9fa";
-    g.lineWidth = 2;
-    g.beginPath();
-    g.moveTo(0, -36);
-    g.lineTo(bob, -47);
-    g.stroke();
-    if (version === SHIPS.length - 1) star(bob, -49, 7, "#fff");
-    else disc(bob, -48, 4, stripe || "#ff8fab");
-  }
-  // a rounder, chubbier body on the upgraded ships
-  const wide = fancy ? 30 : 24;
+  // the upgraded ships have a longer, sharper nose
+  const nose = sleek ? -47 : -42;
   g.fillStyle = body;
   g.beginPath();
-  g.moveTo(0, -42);
-  g.quadraticCurveTo(wide, fancy ? -26 : -16, fancy ? 22 : 19, fancy ? 12 : 18);
-  if (fancy) g.quadraticCurveTo(20, 32, 0, 32);
-  else {
+  g.moveTo(0, nose);
+  if (sleek) {
+    g.bezierCurveTo(9, -34, 20, -14, 19, 10);
+    g.lineTo(13, 30);
+    g.lineTo(-13, 30);
+    g.lineTo(-19, 10);
+    g.bezierCurveTo(-20, -14, -9, -34, 0, nose);
+  } else {
+    g.quadraticCurveTo(24, -16, 19, 18);
     g.lineTo(12, 30);
     g.lineTo(-12, 30);
+    g.lineTo(-19, 18);
+    g.quadraticCurveTo(-24, -16, 0, nose);
   }
-  if (fancy) g.quadraticCurveTo(-20, 32, -22, 12);
-  else g.lineTo(-19, 18);
-  g.quadraticCurveTo(-wide, fancy ? -26 : -16, 0, -42);
   g.fill();
-  if (fancy) {
-    // shiny highlight, and a little heart
-    g.fillStyle = "rgba(255, 255, 255, 0.45)";
-    g.beginPath();
-    g.ellipse(-9, -25, 3, 6.5, 0.5, 0, Math.PI * 2);
-    g.fill();
-    const heart = stripe || "#fff";
-    disc(-2.4, 22.5, 2.9, heart);
-    disc(2.4, 22.5, 2.9, heart);
-    poly(heart, [-5, 23.8], [5, 23.8], [0, 29]);
+  // everything until restore stays inside the body
+  g.save();
+  g.clip();
+  if (SKINS[skin].paint) SKINS[skin].paint(g, time);
+  if (sleek) {
+    // metal shading down one side, and a band of trim at the back
+    g.fillStyle = "rgba(0, 0, 0, 0.2)";
+    g.fillRect(8, -50, 20, 90);
+    g.fillStyle = "rgba(255, 255, 255, 0.3)";
+    g.fillRect(-12, -50, 4, 90);
+    g.fillStyle = stripe || wings;
+    g.fillRect(-20, 21, 40, 4);
   }
+  g.restore();
 
   // astronaut in the window
   disc(0, 0, 18.5, "#e85d04");
@@ -1562,10 +1562,14 @@ function paintShip(g, version, guns, time, spikesReady = 1) {
   g.beginPath();
   g.arc(0, 0, 5, Math.PI * 0.15, Math.PI * 0.85);
   g.stroke();
-  if (fancy) {
-    // rosy cheeks
-    disc(-6.4, 1.8, 1.9, "#ff8fab");
-    disc(6.4, 1.8, 1.9, "#ff8fab");
+  if (sleek) {
+    // cool shades
+    g.fillStyle = "#1a1a2e";
+    g.beginPath();
+    g.roundRect(-7.4, -4.6, 6.6, 4.8, 1.6);
+    g.roundRect(0.8, -4.6, 6.6, 4.8, 1.6);
+    g.fill();
+    g.fillRect(-8.5, -4.6, 17, 1.5);
   }
   g.restore();
 }
@@ -1581,7 +1585,7 @@ function drawShip() {
 }
 
 // a small canvas with a picture of a ship, `height` css pixels tall
-function shipPicture(version, guns, height) {
+function shipPicture(version, guns, height, skin) {
   const picture = document.createElement("canvas");
   picture.width = 240;
   picture.height = 300;
@@ -1590,7 +1594,7 @@ function shipPicture(version, guns, height) {
   g.translate(120, version > 0 ? 150 : 138);
   const scale = version > 0 ? 116 / spikeReach(version) : 2.2;
   g.scale(scale, scale);
-  paintShip(g, version, guns, 0);
+  paintShip(g, version, guns, 0, 1, skin);
   return picture;
 }
 
@@ -1694,6 +1698,56 @@ function showShop() {
   );
 }
 
+// ---------- skin shop ----------
+
+function showSkins() {
+  showTokens();
+  const total = Object.keys(SKINS).length;
+  document.getElementById("skin-count").textContent = `${skins.owned.length} of ${total}`;
+  skinCards.replaceChildren(
+    ...Object.entries(SKINS).map(([id, skin]) => {
+      const have = skins.owned.includes(id);
+      const wearing = skins.wearing === id;
+      const card = document.createElement("div");
+      card.className = wearing ? "skin-card wearing" : "skin-card";
+
+      const name = document.createElement("b");
+      name.textContent = skin.name;
+      const button = document.createElement("button");
+      if (wearing) {
+        button.textContent = "Wearing";
+        button.disabled = true;
+      } else if (have) {
+        button.textContent = "Wear";
+        button.setAttribute("aria-label", `Wear the ${skin.name} skin`);
+      } else {
+        const coin = document.createElement("span");
+        coin.className = "coin";
+        button.append(coin, ` ${skin.cost}`);
+        button.setAttribute("aria-label", `Buy the ${skin.name} skin for ${skin.cost} tokens`);
+        button.disabled = tokens < skin.cost;
+      }
+      button.addEventListener("click", () => pickSkin(id));
+      card.append(shipPicture(owned.ship, owned.guns, 84, id), name, button);
+      return card;
+    })
+  );
+}
+
+// buys the skin if needed, then puts it on
+function pickSkin(id) {
+  if (!skins.owned.includes(id)) {
+    if (tokens < SKINS[id].cost) return;
+    tokens -= SKINS[id].cost;
+    skins.owned.push(id);
+    saveTokens();
+    sound.play("buy");
+  }
+  skins.wearing = id;
+  localStorage.setItem("spaceSkins", JSON.stringify(skins));
+  showSkins();
+}
+
 function buyUpgrade(id) {
   const cost = UPGRADES[id].costs[owned[id]];
   if (cost === undefined || tokens < cost) return;
@@ -1712,7 +1766,7 @@ const keyDir = (e) => KEYS[e.key.length === 1 ? e.key.toLowerCase() : e.key];
 window.addEventListener("keydown", (e) => {
   // Enter plays again. The button isn't focused for you, because a player still
   // hammering Space when the game ends would restart it by accident.
-  if (e.key === "Enter" && !e.repeat && overlay.classList.contains("show") && shop.hidden && e.target === document.body) {
+  if (e.key === "Enter" && !e.repeat && overlay.classList.contains("show") && shop.hidden && skinShop.hidden && e.target === document.body) {
     init();
     return;
   }
@@ -1770,8 +1824,19 @@ for (const button of document.querySelectorAll(".open-shop")) {
     shop.hidden = false;
   });
 }
+for (const button of document.querySelectorAll(".open-skins")) {
+  button.addEventListener("click", () => {
+    showSkins();
+    skinShop.hidden = false;
+    skinShop.scrollTop = 0;
+  });
+}
 document.getElementById("shop-done").addEventListener("click", () => {
   shop.hidden = true;
+});
+document.getElementById("skins-done").addEventListener("click", () => {
+  skinShop.hidden = true;
+  draw();
 });
 showTokens();
 

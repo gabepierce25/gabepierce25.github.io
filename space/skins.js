@@ -1,0 +1,160 @@
+// Ship skins, bought with tokens in the skin shop. Each `paint` covers the ship's
+// body, which is already clipped to shape: about 40 wide and 80 tall around 0, 0.
+const SKINS = (() => {
+  const fill = (g, color) => {
+    g.fillStyle = color;
+    g.fillRect(-30, -50, 60, 90);
+  };
+  const dot = (g, x, y, r, color) => {
+    g.fillStyle = color;
+    g.beginPath();
+    g.arc(x, y, r, 0, Math.PI * 2);
+    g.fill();
+  };
+  const poly = (g, color, points) => {
+    g.fillStyle = color;
+    g.beginPath();
+    for (const [x, y] of points) g.lineTo(x, y);
+    g.closePath();
+    g.fill();
+  };
+
+  return {
+    classic: { name: "Classic", cost: 0 },
+    checkered: {
+      name: "Checkered",
+      cost: 15,
+      paint(g) {
+        fill(g, "#ffffff");
+        g.fillStyle = "#1a1a1a";
+        for (let row = 0; row < 12; row++) {
+          for (let col = row % 2; col < 8; col += 2) g.fillRect(-32 + col * 8, -48 + row * 8, 8, 8);
+        }
+      },
+    },
+    stripes: {
+      name: "Candy stripes",
+      cost: 15,
+      paint(g) {
+        fill(g, "#ffffff");
+        for (let i = -4; i < 10; i++) {
+          const y = -50 + i * 14;
+          poly(g, "#ff4d8d", [[-30, y + 24], [30, y], [30, y + 7], [-30, y + 31]]);
+        }
+      },
+    },
+    polka: {
+      name: "Polka dots",
+      cost: 20,
+      paint(g) {
+        fill(g, "#00b4a0");
+        for (let row = 0; row < 9; row++) {
+          for (let col = 0; col < 6; col++) {
+            dot(g, -30 + col * 12 + (row % 2) * 6, -44 + row * 10, 3.2, "#fff");
+          }
+        }
+      },
+    },
+    camo: {
+      name: "Camo",
+      cost: 25,
+      paint(g) {
+        fill(g, "#6a994e");
+        const blobs = [
+          [-14, -30, 9], [8, -34, 7], [14, -14, 10], [-16, -8, 8], [-6, 14, 9], [16, 12, 8], [2, 30, 8], [-18, 26, 7],
+        ];
+        blobs.forEach(([x, y, r], i) => {
+          const color = ["#386641", "#a98467", "#283618"][i % 3];
+          dot(g, x, y, r, color);
+          dot(g, x + r * 0.7, y + 3, r * 0.7, color);
+        });
+      },
+    },
+    tiger: {
+      name: "Tiger",
+      cost: 35,
+      paint(g) {
+        fill(g, "#ff9f1c");
+        for (let i = 0; i < 8; i++) {
+          const y = -40 + i * 10;
+          for (const side of [-1, 1]) {
+            poly(g, "#1a1a1a", [[side * 28, y - 1], [side * 28, y + 5], [side * (4 + (i % 2) * 5), y + 6]]);
+          }
+        }
+      },
+    },
+    flames: {
+      name: "Hot flames",
+      cost: 50,
+      paint(g, time) {
+        fill(g, "#212529");
+        const layers = [["#d00000", 0], ["#ff7b00", 13], ["#ffd60a", 25]];
+        layers.forEach(([color, drop], layer) => {
+          const points = [[-30, 40]];
+          for (let i = 0; i <= 10; i++) {
+            const flicker = Math.sin(time * 9 + i * 2 + layer) * 3;
+            points.push([-30 + i * 6, (i % 2 ? -26 : -4) + drop + flicker]);
+          }
+          points.push([30, 40]);
+          poly(g, color, points);
+        });
+      },
+    },
+    lightning: {
+      name: "Lightning",
+      cost: 60,
+      paint(g, time) {
+        fill(g, "#3a0ca3");
+        const color = Math.sin(time * 6) > 0 ? "#ffe94e" : "#fff6b0";
+        for (const [x, y] of [[-12, -22], [12, -12], [-13, 14], [13, 22]]) {
+          poly(g, color, [
+            [x + 2, y - 13], [x - 6, y + 2], [x - 1, y + 2], [x - 3, y + 13], [x + 6, y - 3], [x + 1, y - 3],
+          ]);
+        }
+      },
+    },
+    galaxy: {
+      name: "Galaxy",
+      cost: 80,
+      paint(g, time) {
+        const sky = g.createLinearGradient(-24, -42, 24, 32);
+        sky.addColorStop(0, "#10002b");
+        sky.addColorStop(0.45, "#7b2cbf");
+        sky.addColorStop(0.7, "#f72585");
+        sky.addColorStop(1, "#240046");
+        fill(g, sky);
+        for (let i = 0; i < 26; i++) {
+          const twinkle = 0.7 + Math.sin(time * 4 + i * 1.7) * 0.5;
+          dot(g, ((i * 37) % 48) - 24, ((i * 53) % 74) - 42, Math.max(0.3, twinkle), "#fff");
+        }
+      },
+    },
+    rainbow: {
+      name: "Rainbow",
+      cost: 120,
+      paint(g, time) {
+        for (let i = 0; i < 16; i++) {
+          g.fillStyle = `hsl(${(i * 24 + time * 90) % 360}, 95%, 60%)`;
+          g.fillRect(-30, -50 + i * 6, 60, 6.5);
+        }
+      },
+    },
+    diamond: {
+      name: "Diamond",
+      cost: 200,
+      paint(g, time) {
+        fill(g, "#9bf6ff");
+        const shades = ["#caf0f8", "#ffffff", "#48cae4", "#ade8f4", "#90e0ef"];
+        for (let row = 0; row < 7; row++) {
+          for (let col = 0; col < 5; col++) {
+            const x = -30 + col * 12;
+            const y = -48 + row * 12;
+            const sparkle = Math.floor(time * 3);
+            poly(g, shades[(row * 2 + col + sparkle) % 5], [[x, y], [x + 12, y], [x, y + 12]]);
+            poly(g, shades[(row + col * 3) % 5], [[x + 12, y], [x + 12, y + 12], [x, y + 12]]);
+          }
+        }
+      },
+    },
+  };
+})();
