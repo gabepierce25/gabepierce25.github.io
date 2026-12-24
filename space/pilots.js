@@ -409,20 +409,86 @@ const PILOTS = (() => {
       name: "Mecha Rex",
       boss: "rex",
       draw(g) {
-        // a steel dinosaur head with spines, red eyes and big teeth
-        for (const x of [-5, 0, 5]) poly(g, "#48cae4", [x - 2, -7], [x + 2, -7], [x * 1.2, -12.6 + Math.abs(x) * 0.3]);
-        poly(g, INK, [-6, 2], [6, 2], [5.4, 10.6], [-5.4, 10.6]);
-        poly(g, "#8d99ae", [-6.6, 7], [6.6, 7], [5, 11], [-5, 11]);
-        for (const x of [-4, -1.35, 1.35, 4]) poly(g, "#fff", [x - 1.1, 7.2], [x + 1.1, 7.2], [x, 5]);
-        poly(g, "#2b2d42", [-7.6, -8.8], [7.6, -8.8], [10.8, -3.4], [8.4, 3.6], [-8.4, 3.6], [-10.8, -3.4]);
-        poly(g, "#8d99ae", [-7, -8], [7, -8], [9.8, -3.3], [7.8, 2.9], [-7.8, 2.9], [-9.8, -3.3]);
-        for (const x of [-5.4, -1.8, 1.8, 5.4]) poly(g, "#fff", [x - 1.4, 2.7], [x + 1.4, 2.7], [x, 5.6]);
+        // a scaly green T. rex with a big toothy snout
+        for (const x of [-5, -1.7, 1.7, 5]) poly(g, "#2d6a4f", [x - 1.8, -8], [x + 1.8, -8], [x * 1.15, -12.8 + Math.abs(x) * 0.35]);
+        oval(g, "#1b4332", 0, 6.4, 7.2, 5);
+        oval(g, "#52b788", 0, 6.2, 6.4, 4.2);
+        oval(g, "#6a040f", 0, 4.4, 6, 3);
+        oval(g, "#ff6b81", 0, 6, 3.2, 1.3);
+        oval(g, "#1b4332", 0, -3.4, 10, 6.8);
+        oval(g, "#1b4332", 0, 0.8, 8.8, 4.6);
+        oval(g, "#52b788", 0, -3.4, 9.2, 6);
+        oval(g, "#52b788", 0, 0.6, 8, 3.9);
+        for (const x of [-5.4, -2.7, 0, 2.7, 5.4]) poly(g, "#fff", [x - 1.2, 3.4 - Math.abs(x) * 0.12], [x + 1.2, 3.4 - Math.abs(x) * 0.12], [x, 5.8]);
         for (const side of [-1, 1]) {
-          poly(g, INK, [side * 1.2, -2.8], [side * 7.8, -6.6], [side * 7.6, -2.4], [side * 2.6, -1]);
-          poly(g, "#ff1744", [side * 2.4, -2.7], [side * 6.9, -5.2], [side * 6.8, -2.8], [side * 3, -1.7]);
-          dot(g, side * 5.2, -3.4, 0.7, "#fff");
-          dot(g, side * 1.6, 1, 0.6);
+          oval(g, "#ffe066", side * 5.2, -3.8, 2.5, 2.2);
+          oval(g, INK, side * 5, -3.6, 0.7, 1.7);
+          line(g, "#1b4332", 1.6, [side * 2.4, -5.2], [side * 8, -7]);
+          oval(g, "#1b4332", side * 2, -0.4, 0.9, 0.6);
         }
+      },
+    },
+    icedragon: {
+      name: "Ice Dragon",
+      boss: "icedragon",
+      draw(g) {
+        for (const x of [-7.4, -3.8, 0, 3.8, 7.4]) {
+          poly(g, "#03496b", [x - 2, -5], [x + 2, -5], [x * 1.25, -13]);
+          poly(g, "#e0fbfc", [x - 1.1, -5], [x + 1.1, -5], [x * 1.22, -11.8]);
+        }
+        for (const side of [-1, 1]) poly(g, "#90e0ef", [side * 8, -3], [side * 8, 3], [side * 12.8, 0]);
+        dot(g, 0, 0, 9.6, "#03496b");
+        dot(g, 0, 0, 8.9, "#48b5e0");
+        oval(g, "#90e0ef", 0, 4, 6, 4);
+        for (const side of [-1, 1]) {
+          oval(g, "#fff", side * 3.8, -2, 2.4, 2.1);
+          oval(g, "#0077b6", side * 3.6, -1.8, 0.9, 1.8);
+          line(g, "#03496b", 1.5, [side * 1.2, -3.9], [side * 6.6, -5.4]);
+          dot(g, side * 1.6, 2.4, 0.7, "#03496b");
+        }
+        curve(g, 0, 3.2, 3.6, 0.12, 0.88);
+        for (const side of [-1, 1]) poly(g, "#fff", [side * 1.8, 6], [side * 3, 5.5], [side * 2.5, 8.2]);
+      },
+    },
+    spider: {
+      name: "Space Spider",
+      boss: "spider",
+      draw(g) {
+        for (const side of [-1, 1]) {
+          for (const [kneeY, footY] of [[-8, -2.4], [-3.4, 3], [1.4, 8], [6, 11.6]]) {
+            line(g, "#20103c", 1.9, [side * 6, kneeY * 0.4 + 1], [side * 10.4, kneeY], [side * 12.4, footY]);
+          }
+        }
+        dot(g, 0, 0, 9, "#20103c");
+        dot(g, 0, 0, 8.3, "#5a3d8a");
+        poly(g, "#9ef01a", [0, -7.8], [0.9, -5.9], [2.8, -5.7], [1.3, -4.4], [0, -5], [-1.3, -4.4], [-2.8, -5.7], [-0.9, -5.9]);
+        for (const [x, y, r] of [[2.8, 0.4, 2.3], [6, -1.8, 1.3], [1.7, -3, 1]]) {
+          for (const side of [-1, 1]) {
+            dot(g, side * x, y, r, "#fff");
+            dot(g, side * x * 0.96, y + r * 0.1, r * 0.55, "#d00000");
+          }
+        }
+        for (const side of [-1, 1]) poly(g, "#fff8e7", [side * 1, 4.4], [side * 3.2, 4.4], [side * 1.4, 8.6]);
+      },
+    },
+    ghostship: {
+      name: "Ghost Captain",
+      boss: "ghostship",
+      draw(g) {
+        // a glowing skeleton under a captain's hat
+        dot(g, 0, 1, 9.4, "rgba(128, 255, 219, 0.45)");
+        oval(g, "#d8fff5", 0, 0.4, 7.8, 7.4);
+        oval(g, "#d8fff5", 0, 7, 5, 3.6);
+        for (const side of [-1, 1]) {
+          oval(g, "#073b3a", side * 3.2, 0.6, 2.4, 2.6);
+          dot(g, side * 3.2, 0.8, 1.1, "#80ffdb");
+        }
+        poly(g, "#073b3a", [-1, 5], [1, 5], [0, 3.2]);
+        for (const x of [-2.4, -0.8, 0.8, 2.4]) line(g, "#073b3a", 0.6, [x, 7], [x, 9.4]);
+        poly(g, "#073b3a", [-12.4, -3.6], [-8, -10.4], [0, -13], [8, -10.4], [12.4, -3.6], [0, -5.6]);
+        line(g, "#ffd60a", 1, [-11.4, -4], [0, -6.2], [11.4, -4]);
+        dot(g, 0, -9, 1.7, "#d8fff5");
+        for (const side of [-1, 1]) line(g, "#d8fff5", 0.8, [side * -2.6, -7.4], [side * 2.6, -10.6]);
       },
     },
     panda: {

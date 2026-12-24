@@ -37,10 +37,10 @@ const MAX_FORM = 5; // monsters evolve once per level, up to this form
 const BANNER_SECONDS = 2.2;
 const BACKDROP_SECONDS = 1.5; // fade from one level's background to the next
 const BOSS_EVERY = 3; // a boss guards every third level
-const BOSS_NAMES = { cyclops: "Laser Cyclops", flower: "Space Sunflower", frog: "Space Frog", kraken: "Space Kraken", rex: "Mecha Rex" };
-const BOSS_ORDER = ["cyclops", "flower", "frog", "kraken", "rex"]; // one per galaxy, then around again
-const BOSS_TOUGHNESS = { cyclops: 1, flower: 1.4, frog: 1.3, kraken: 1.3, rex: 1.2 }; // multiplies its health
-const BOSS_BODY = { flower: "#ffc300", frog: "#38b000", kraken: "#0096a7", rex: "#8d99ae" }; // the cyclops changes color
+const BOSS_NAMES = { cyclops: "Laser Cyclops", flower: "Space Sunflower", frog: "Space Frog", kraken: "Space Kraken", rex: "Mecha Rex", icedragon: "Ice Dragon", spider: "Space Spider", ghostship: "Ghost Pirate Ship" };
+const BOSS_ORDER = ["cyclops", "flower", "frog", "kraken", "rex", "icedragon", "spider", "ghostship"]; // one per galaxy, then around again
+const BOSS_TOUGHNESS = { cyclops: 1, flower: 1.4, frog: 1.3, kraken: 1.3, rex: 1.2, icedragon: 1.15, spider: 1.1, ghostship: 1.1 }; // multiplies its health
+const BOSS_BODY = { flower: "#ffc300", frog: "#38b000", kraken: "#0096a7", rex: "#52b788", icedragon: "#90e0ef", spider: "#7b2cbf", ghostship: "#80ffdb" }; // the cyclops changes color
 const TONGUE_WIDTH = 30;
 const TONGUE_AIM_SECONDS = 1; // the warning before the tongue comes out
 const TONGUE_LOCK_SECONDS = 0.4; // stops following the ship this long before
@@ -290,13 +290,13 @@ try {
 
 const maxLives = () => START_LIVES + owned.ship;
 // most of the speed comes from the first three ships
-const shipSpeed = () => SHIP_SPEED * (1 + Math.min(3, owned.ship) * 0.1 + Math.max(0, owned.ship - 3) * 0.02);
+const shipSpeed = () => SHIP_SPEED * (1 + Math.min(3, owned.ship) * 0.1 + Math.max(0, owned.ship - 3) * 0.02) * (slowTimer > 0 ? 0.55 : 1);
 // with spikes the ship may fly right up to the monsters to stab them
 const shipTop = () => (owned.ship > 0 ? 70 : SHIP_TOP);
 const maxAmmo = () => MAX_AMMO + owned.ammo * 10;
 
 const held = new Set();
-let ship, asteroids, monsters, shots, lasers, crates, hearts, heartTimer, shields, shieldTimer, shielded, coins, sparks, popUps, tokensFound, spikeTimer;
+let ship, asteroids, monsters, shots, lasers, crates, hearts, heartTimer, shields, shieldTimer, shielded, coins, sparks, popUps, tokensFound, spikeTimer, slowTimer = 0;
 let score, lives, elapsed, asteroidTimer, monsterTimer, lastFrame;
 let trailPoints = [], trailBits = [];
 let level, levelTime, bannerTime, bannerTitle, bannerText, bannerNote, firstLevel, newKinds, ammo, reload, crateTimer, boss;
@@ -405,6 +405,7 @@ function init(from) {
   tokensFound = 0;
   popUps = [];
   spikeTimer = 0;
+  slowTimer = 0;
   shakeTime = 0;
   trailPoints = [];
   trailBits = [];
@@ -527,8 +528,8 @@ function levelUp() {
 // A giant cyclops with laser eyes, then a super boss: a space flower in an
 // astronaut helmet that fires the bats' and ghosts' laser balls, then a space
 // frog that fires them too and eats the ship with its tongue, then a kraken whose
-// tentacles burst up from below, then a robot T. rex with rapid-fire guns. Then
-// around again.
+// tentacles burst up from below, then a T. rex with rapid-fire guns, an ice
+// dragon, a giant spider and a ghost pirate ship. Then around again.
 
 function spawnBoss() {
   const rank = level / BOSS_EVERY; // 1 for the first boss, 2 for the next...
@@ -928,7 +929,7 @@ function updateLaunched(a, dt) {
   if (a.hitWait === 0) {
     const power = 3 + owned.ship;
     const m = monsters.find((t) => touching(t, a));
-    const hitBoss = !m && boss && touching(boss, a);
+    const hitBoss = !m && boss && !hidden(boss) && touching(boss, a);
     if (m) damageMonster(m, power);
     if (hitBoss) damageBoss(a.x, a.y, power);
     if (m || hitBoss) {
@@ -946,7 +947,7 @@ function updateSpikes(dt) {
   const power = owned.ship;
   if (power === 0 || inFrog()) return;
   for (const m of [...monsters]) if (canStab(m, dt)) damageMonster(m, power);
-  if (boss && canStab(boss, dt)) {
+  if (boss && !hidden(boss) && canStab(boss, dt)) {
     damageBoss((boss.x + ship.x) / 2, (boss.y + ship.y) / 2, Math.ceil(power / 2));
   }
 
@@ -1289,6 +1290,241 @@ function updateKraken(b, dt, fury) {
   }
 }
 
+// ---------- the ice dragon ----------
+// rest: glides around throwing ice shards and dropping icicles. inhale: a frosty
+// cone shows where its breath will go. breath: the cone hurts and slows the ship.
+
+const ICE = "#caf0f8";
+const INHALE_SECONDS = 1.1;
+const BREATH_SECONDS = 1.6;
+const BREATH_HALF = 0.2; // half the cone's angle
+const SLOW_SECONDS = 2.2;
+
+function slowShip(text) {
+  if (slowTimer <= 0) popUps.push({ text, x: ship.x, y: ship.y - 60, life: 1.2 });
+  slowTimer = SLOW_SECONDS;
+}
+
+const breathFrom = (b) => ({ x: b.x, y: b.y + b.r * 0.55 });
+
+function breathHitsShip(b) {
+  const from = breathFrom(b);
+  const angle = Math.atan2(ship.y - from.y, ship.x - from.x);
+  const reach = clamp((BREATH_SECONDS - b.timer) / 0.25, 0, 1) * 1700;
+  const near = Math.hypot(ship.x - from.x, ship.y - from.y);
+  return near < reach && Math.abs(angle - b.aim) < BREATH_HALF + (SHIP_R * 0.6) / Math.max(60, near);
+}
+
+function updateIceDragon(b, dt, fury) {
+  b.sway += dt * 0.7 * fury * (b.mode === "rest" ? 1 : 0.1);
+  b.x = W / 2 + Math.sin(b.sway) * Math.max(0, W / 2 - b.r * 1.5);
+  // icicles shake at the top, then fall
+  b.icicles = (b.icicles || []).filter((icicle) => {
+    icicle.wait -= dt;
+    if (icicle.wait > 0) return true;
+    shots.push({ x: icicle.x, y: 12, r: 13, vx: 0, vy: 430, color: ICE, look: "icicle" });
+    return false;
+  });
+  const from = breathFrom(b);
+  const want = Math.atan2(ship.y - from.y, ship.x - from.x);
+
+  if (b.mode === "rest") {
+    b.shotTimer -= dt;
+    if (b.shotTimer <= 0) {
+      if (b.attack % 2) {
+        const count = Math.min(Math.floor(W / 130), 2 + b.phase * 2);
+        for (let i = 0; i < count; i++) {
+          b.icicles.push({ x: i ? rand(20, W - 20) : clamp(ship.x, 20, W - 20), wait: 0.8 + i * 0.12 });
+        }
+      } else {
+        fan(b, 3 + b.phase, 0.24, "#48cae4");
+      }
+      b.attack += 1;
+      b.shotTimer = 1.4 / fury;
+      sound.play("ice");
+    }
+    if (b.timer <= 0) {
+      b.mode = "inhale";
+      b.timer = INHALE_SECONDS;
+      b.aim = want;
+      sound.play("charge");
+    }
+  } else if (b.mode === "inhale") {
+    if (b.timer > 0.45) b.aim += clamp(want - b.aim, -1.6 * dt, 1.6 * dt);
+    if (b.timer <= 0) {
+      b.mode = "breath";
+      b.timer = BREATH_SECONDS;
+      shake(0.8);
+      sound.play("breath");
+    }
+  } else {
+    b.aim += clamp(want - b.aim, -0.12 * b.phase * dt, 0.12 * b.phase * dt);
+    if (ship.safe === 0 && breathHitsShip(b)) {
+      if (!shielded) slowShip("BRRR!");
+      hitShip();
+      if (!running) return;
+    }
+    if (b.timer <= 0) {
+      b.mode = "rest";
+      b.timer = 4.4 / fury;
+      b.shotTimer = 0.6;
+    }
+  }
+}
+
+// ---------- the space spider ----------
+// rest: scuttles around spitting venom, and webs that slow the ship down. stalk: a
+// column shows where it's going to drop. drop, bite, climb: down on its thread.
+
+const STALK_SECONDS = 1.2;
+const VENOM = "#9ef01a";
+
+function updateSpider(b, dt, fury) {
+  const home = b.r + 65;
+  if (b.mode === "rest") {
+    b.sway += dt * 0.9 * fury;
+    const want = W / 2 + Math.sin(b.sway) * Math.max(0, W / 2 - b.r * 1.3);
+    b.x += clamp(want - b.x, -420 * dt, 420 * dt);
+    b.shotTimer -= dt;
+    if (b.shotTimer <= 0) {
+      if (b.attack % 2) {
+        const aim = Math.atan2(ship.y - b.y, ship.x - b.x);
+        for (let i = -b.phase; i <= b.phase; i += 2) addShot(b, aim + i * 0.17, 0.8, "#ffffff", { r: 15, look: "web" });
+        sound.play("web");
+      } else {
+        fan(b, 3 + b.phase, 0.25, VENOM);
+        sound.play("bat");
+      }
+      b.attack += 1;
+      b.shotTimer = 1.25 / fury;
+    }
+    if (b.timer <= 0) {
+      b.mode = "stalk";
+      b.timer = STALK_SECONDS;
+      b.drops = b.phase;
+      sound.play("alarm");
+    }
+  } else if (b.mode === "stalk") {
+    if (b.timer > 0.5) b.x += clamp(clamp(ship.x, b.r, W - b.r) - b.x, -900 * dt, 900 * dt);
+    if (b.timer <= 0) {
+      b.mode = "drop";
+      b.floor = Math.min(H - b.r * 0.9, Math.max(H * 0.6, ship.y));
+      sound.play("lick");
+    }
+  } else if (b.mode === "drop") {
+    b.y = Math.min(b.floor, b.y + 1500 * dt);
+    if (b.y === b.floor) {
+      b.mode = "bite";
+      b.timer = 0.45;
+      shake(0.5);
+      sound.play("splash");
+      if (b.phase > 1) {
+        const count = 5 + b.phase;
+        for (let i = 0; i < count; i++) addShot(b, Math.PI * (1 + (i + 0.5) / count), 0.8, VENOM);
+      }
+    }
+  } else if (b.mode === "bite") {
+    if (b.timer <= 0) b.mode = "climb";
+  } else {
+    b.y = Math.max(home, b.y - 620 * dt);
+    if (b.y === home) {
+      b.drops -= 1;
+      b.mode = b.drops > 0 ? "stalk" : "rest";
+      b.timer = b.drops > 0 ? STALK_SECONDS * 0.8 : 4.6 / fury;
+      b.shotTimer = 0.6;
+    }
+  }
+  const down = b.mode === "drop" || b.mode === "bite" || b.mode === "climb";
+  if (down && ship.safe === 0 && Math.hypot(ship.x - b.x, ship.y - b.y) < b.r * 0.85 + SHIP_R * 0.7) hitShip();
+}
+
+// ---------- the ghost pirate ship ----------
+// rest: sails about firing its cannons. ready, rain: cannonballs rain down in rows,
+// with a glowing lane to hide in. vanish: it can't be seen or hit, and sends ghosts.
+
+const LANE = 210; // width of the way through each row
+const ROW_FALL_SECONDS = 1.35; // until a row is past the ship, and the lane may move
+
+function nextLane(b) {
+  const from = b.lane === undefined ? ship.x : b.lane;
+  const half = Math.min(LANE, W * 0.4) / 2;
+  b.lane = clamp(from + rand(120, 230) * (Math.random() < 0.5 ? -1 : 1), half, W - half);
+}
+
+function updateGhostShip(b, dt, fury) {
+  b.sway += dt * 0.55 * fury * (b.mode === "vanish" ? 2.4 : b.mode === "rest" ? 1 : 0.2);
+  b.x = W / 2 + Math.sin(b.sway) * Math.max(0, W / 2 - b.r * 1.3);
+  const faded = b.mode === "vanish" ? 0.07 : 1;
+  b.fade = (b.fade ?? 1) + clamp(faded - (b.fade ?? 1), -2 * dt, 2 * dt);
+
+  if (b.mode === "rest") {
+    b.shotTimer -= dt;
+    if (b.shotTimer <= 0) {
+      const ports = [-0.6, 0, 0.6];
+      for (const port of ports) {
+        const from = { x: b.x + port * b.r, y: b.y + b.r * 0.4 };
+        const aim = Math.atan2(ship.y - from.y, ship.x - from.x);
+        addShot(from, aim + port * 0.35, 0.85, "#80ffdb", { r: 11, look: "cannonball" });
+        if (b.phase === 3) addShot(from, aim + port * 0.35 + 0.3, 0.7, "#80ffdb", { r: 11, look: "cannonball" });
+      }
+      b.shotTimer = 1.3 / fury;
+      sound.play("cannon");
+    }
+    if (b.timer <= 0) {
+      b.attack += 1;
+      if (b.attack % 2) {
+        b.mode = "ready";
+        b.timer = 1.3;
+        b.lane = undefined;
+        b.rows = 2 + b.phase;
+        nextLane(b);
+        sound.play("alarm");
+      } else {
+        b.mode = "vanish";
+        b.timer = 3;
+        b.shotTimer = 0.4;
+        sound.play("ghost");
+      }
+    }
+  } else if (b.mode === "ready") {
+    if (b.falling) {
+      if (b.timer > 0) return;
+      b.falling = false;
+      if (b.rows > 0) {
+        b.timer = 0.75;
+        nextLane(b);
+      } else {
+        b.mode = "rest";
+        b.timer = 4.6 / fury;
+        b.shotTimer = 0.6;
+      }
+    } else if (b.timer <= 0) {
+      const half = Math.min(LANE, W * 0.4) / 2;
+      for (let x = 14; x < W; x += 46) {
+        if (Math.abs(x - b.lane) > half) shots.push({ x, y: -14, r: 11, vx: 0, vy: 530, color: "#80ffdb", look: "cannonball" });
+      }
+      shake(0.3);
+      sound.play("cannon");
+      b.rows -= 1;
+      b.falling = true;
+      b.timer = ROW_FALL_SECONDS;
+    }
+  } else {
+    b.shotTimer -= dt;
+    if (b.shotTimer <= 0) {
+      addShot({ x: rand(60, W - 60), y: b.y }, Math.PI / 2, 0.6, "#e0fbfc", { r: 13, homing: 1.8, look: "ghost" });
+      b.shotTimer = 0.75 / fury;
+    }
+    if (b.timer <= 0) {
+      b.mode = "rest";
+      b.timer = 4 / fury;
+      b.shotTimer = 0.8;
+    }
+  }
+}
+
+const hidden = (b) => b.mode === "vanish";
+
 // ---------- the mecha rex ----------
 // rest: both guns fire bursts at the ship. spin: the barrels glow. storm: the guns
 // sweep across the board, with gaps between the bursts to slip through. hot: the
@@ -1383,7 +1619,8 @@ function updateBoss(dt) {
   const b = boss;
   b.age += dt;
   b.flash = Math.max(0, b.flash - dt);
-  b.y += (b.r + 65 - b.y) * Math.min(1, dt * 2);
+  // the spider moves itself while it's down on its thread
+  if (!["drop", "bite", "climb"].includes(b.mode)) b.y += (b.r + 65 - b.y) * Math.min(1, dt * 2);
   b.shownHealth = Math.max(b.health, b.shownHealth - b.maxHealth * 0.25 * dt);
   const fury = 1 + (b.phase - 1) * 0.2;
   b.timer -= dt;
@@ -1401,6 +1638,11 @@ function updateBoss(dt) {
   }
   if (b.type === "rex") {
     updateRex(b, dt, fury);
+    return;
+  }
+  const update = { icedragon: updateIceDragon, spider: updateSpider, ghostship: updateGhostShip }[b.type];
+  if (update) {
+    update(b, dt, fury);
     return;
   }
 
@@ -1738,6 +1980,7 @@ function update(dt) {
   const speed = shipSpeed();
   placeShip(ship.x + dx * speed * dt, ship.y + dy * speed * dt);
   ship.safe = Math.max(0, ship.safe - dt);
+  slowTimer = Math.max(0, slowTimer - dt);
   reload = Math.max(0, reload - dt);
   if (reload === 0 && held.has("fire") && !inFrog()) fire();
 
@@ -1838,7 +2081,7 @@ function update(dt) {
   for (const laser of lasers) {
     move(laser, dt);
     const m = monsters.find((t) => touching(t, laser));
-    const hitBoss = !m && boss && touching(boss, laser);
+    const hitBoss = !m && boss && !hidden(boss) && touching(boss, laser);
     const a = !m && !hitBoss && asteroids.find((t) => !t.bounced && touching(t, laser));
     if (m) damageMonster(m, laser.power);
     if (a) shootAsteroid(a, laser.power);
@@ -1895,8 +2138,9 @@ function update(dt) {
     const hurts = (t) => !t.bounced && touching(t, ship);
     const list = [asteroids, shots].find((l) => l.some(hurts));
     if (list) {
-      list.splice(list.findIndex(hurts), 1);
-      hitShip();
+      const [hit] = list.splice(list.findIndex(hurts), 1);
+      if (hit.look === "web" && !shielded) slowShip("STUCK!");
+      else hitShip();
       if (!running) return;
     }
   }
@@ -2197,7 +2441,54 @@ function drawMonster(m) {
   ctx.restore();
 }
 
+// ice, webs, cannonballs and ghosts instead of the usual glowing ball
+function drawSpecialShot(s) {
+  const { x, y, r } = s;
+  if (s.look === "icicle") {
+    shape("#0077b6", [x - r * 0.9, y - r * 1.8], [x + r * 0.9, y - r * 1.8], [x, y + r * 1.5]);
+    shape(ICE, [x - r * 0.65, y - r * 1.6], [x + r * 0.65, y - r * 1.6], [x, y + r * 1.1]);
+    shape("#fff", [x - r * 0.4, y - r * 1.5], [x - r * 0.05, y - r * 1.5], [x - r * 0.1, y + r * 0.3]);
+  } else if (s.look === "cannonball") {
+    ctx.globalAlpha = 0.35;
+    dot(x, y, r * 1.6, s.color);
+    ctx.globalAlpha = 1;
+    dot(x, y, r, "#0b525b");
+    dot(x, y, r * 0.78, "#14746f");
+    dot(x - r * 0.3, y - r * 0.3, r * 0.26, "#e0fbfc");
+  } else if (s.look === "web") {
+    ctx.strokeStyle = "#fff";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const angle = elapsed * 3 + (i / 6) * Math.PI * 2;
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + Math.cos(angle) * r * 1.2, y + Math.sin(angle) * r * 1.2);
+    }
+    for (const ring of [0.5, 0.95]) {
+      for (let i = 0; i <= 6; i++) {
+        const angle = elapsed * 3 + (i / 6) * Math.PI * 2;
+        ctx[i ? "lineTo" : "moveTo"](x + Math.cos(angle) * r * ring, y + Math.sin(angle) * r * ring);
+      }
+    }
+    ctx.stroke();
+  } else {
+    // a little ghost
+    ctx.globalAlpha = 0.85;
+    dot(x, y - r * 0.2, r, s.color);
+    for (const side of [-0.65, 0, 0.65]) dot(x + side * r, y + r * (0.75 + Math.sin(elapsed * 10 + side * 4) * 0.12), r * 0.36, s.color);
+    ctx.fillStyle = s.color;
+    ctx.fillRect(x - r, y - r * 0.2, r * 2, r * 0.95);
+    ctx.globalAlpha = 1;
+    for (const side of [-1, 1]) dot(x + side * r * 0.36, y - r * 0.2, r * 0.2, "#1a1a2e");
+    dot(x, y + r * 0.28, r * 0.17, "#1a1a2e");
+  }
+}
+
 function drawShot(s) {
+  if (s.look) {
+    drawSpecialShot(s);
+    return;
+  }
   ctx.globalAlpha = 0.35;
   dot(s.x, s.y, s.r * 2, s.color);
   ctx.globalAlpha = 1;
@@ -2588,115 +2879,134 @@ function drawInk(b) {
   ctx.globalAlpha = 1;
 }
 
+// helpers for the bosses below: everything is in units of the boss's radius
+function bossPens(r) {
+  return {
+    oval(color, x, y, rx, ry, turn = 0) {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.ellipse(x * r, y * r, rx * r, ry * r, turn, 0, Math.PI * 2);
+      ctx.fill();
+    },
+    poly: (color, ...points) => shape(color, ...points.map(([x, y]) => [x * r, y * r])),
+    // a smooth line through points
+    line(color, width, ...points) {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width * r;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.beginPath();
+      ctx.moveTo(points[0][0] * r, points[0][1] * r);
+      for (let i = 1; i < points.length - 1; i++) {
+        const [x, y] = points[i];
+        const next = points[i + 1];
+        const last = i === points.length - 2;
+        ctx.quadraticCurveTo(x * r, y * r, (last ? next[0] : (x + next[0]) / 2) * r, (last ? next[1] : (y + next[1]) / 2) * r);
+      }
+      if (points.length === 2) ctx.lineTo(points[1][0] * r, points[1][1] * r);
+      ctx.stroke();
+    },
+  };
+}
+
+// a living T. rex riding an asteroid, with guns strapped to its shoulders
 function drawRex(b) {
   const r = b.r;
-  const [steel, dark, trim] = [
-    ["#8d99ae", "#2b2d42", "#48cae4"],
-    ["#b08968", "#3d2314", "#ff9e00"],
-    ["#495057", "#0b0c10", "#ff1744"],
+  const { oval, poly, line } = bossPens(r);
+  const [skin, dark, belly, stripe] = [
+    ["#52b788", "#1b4332", "#f1e3b0", "#2d6a4f"],
+    ["#e08e45", "#5c2c0c", "#ffe8b0", "#a44a12"],
+    ["#c1121f", "#4a0408", "#ffcdb2", "#780000"],
   ][b.phase - 1];
   const hot = b.mode === "hot";
   const heat = hot ? Math.max(0, b.timer) / OVERHEAT_SECONDS : b.mode === "storm" ? 1 : b.mode === "spin" ? 1 - Math.max(0, b.timer) / SPIN_UP_SECONDS : 0;
-  const stomp = b.mode === "rest" ? Math.abs(Math.sin(b.age * 5)) * r * 0.05 : 0;
-  // metal plates: a shape with a dark outline, in units of r
-  const plate = (color, ...points) => {
-    ctx.fillStyle = color;
-    ctx.strokeStyle = dark;
-    ctx.lineWidth = r * 0.045;
-    ctx.lineJoin = "round";
-    ctx.beginPath();
-    for (const [x, y] of points) ctx.lineTo(x * r, y * r);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-  };
+  const breathe = Math.sin(b.age * 3) * 0.02;
   ctx.save();
-  ctx.translate(b.x, b.y - stomp);
+  ctx.translate(b.x, b.y);
 
-  // rocket flames under its feet
+  // the asteroid it rides
+  oval("#4a403a", 0, 1.14, 0.98, 0.24);
+  oval("#7d6e63", 0, 1.1, 0.95, 0.21);
+  oval("#5e5149", -0.5, 1.13, 0.14, 0.05);
+  oval("#5e5149", 0.55, 1.17, 0.18, 0.05);
+
+  // a thick tail that swishes
+  const swing = Math.sin(b.age * 2.4) * 0.2;
+  const tail = [[0.2, 0.7], [0.85, 0.85 + swing * 0.3], [1.15, 0.5 + swing], [1.4, 0.2 + swing]];
+  line(dark, 0.32, ...tail.slice(0, 3));
+  line(dark, 0.16, ...tail);
+  line(skin, 0.25, ...tail.slice(0, 3));
+  line(skin, 0.1, ...tail);
+
+  // strong legs with big clawed feet
   for (const side of [-1, 1]) {
-    const flame = 0.28 + Math.sin(b.age * 40 + side) * 0.07;
-    shape("#ff5400", [side * r * 0.2, r * 1.12], [side * r * 0.56, r * 1.12], [side * r * 0.38, r * (1.2 + flame)]);
-    shape("#ffd60a", [side * r * 0.29, r * 1.12], [side * r * 0.47, r * 1.12], [side * r * 0.38, r * (1.14 + flame * 0.6)]);
+    oval(dark, side * 0.42, 0.68, 0.32, 0.4, side * -0.15);
+    oval(skin, side * 0.42, 0.67, 0.28, 0.36, side * -0.15);
+    line(stripe, 0.05, [side * 0.56, 0.5], [side * 0.68, 0.6]);
+    line(stripe, 0.05, [side * 0.55, 0.65], [side * 0.68, 0.74]);
+    oval(dark, side * 0.45, 1.02, 0.29, 0.12);
+    oval(skin, side * 0.45, 1, 0.26, 0.1);
+    for (const claw of [0.26, 0.45, 0.64]) poly("#fff8e7", [side * claw - 0.05, 1.02], [side * claw + 0.05, 1.02], [side * claw, 1.16]);
   }
 
-  // tail swinging behind, with a spike on the end
-  const swing = Math.sin(b.age * 2.4) * 0.35;
-  for (let i = 5; i >= 0; i--) {
-    const x = swing * (i / 2.5) + (i * 0.17);
-    dot(x * r, (0.72 - i * 0.06) * r, r * (0.27 - i * 0.03), dark);
-    dot(x * r, (0.72 - i * 0.06) * r, r * (0.23 - i * 0.03), i % 2 ? steel : trim);
-  }
+  // body with a pale, ridged belly
+  oval(dark, 0, 0.42, 0.56 + breathe, 0.54);
+  oval(skin, 0, 0.42, 0.52 + breathe, 0.5);
+  oval(belly, 0, 0.5, 0.32 + breathe, 0.4);
+  for (const y of [0.32, 0.46, 0.6, 0.74]) line("rgba(92, 60, 20, 0.35)", 0.025, [-0.24, y], [0, y + 0.05], [0.24, y]);
 
-  // legs and clawed feet
-  for (const side of [-1, 1]) {
-    plate(steel, [side * 0.18, 0.55], [side * 0.62, 0.5], [side * 0.6, 0.95], [side * 0.2, 0.95]);
-    plate(dark, [side * 0.12, 0.93], [side * 0.68, 0.93], [side * 0.74, 1.12], [side * 0.08, 1.12]);
-    for (const claw of [0.14, 0.38, 0.62]) shape("#f8f9fa", [side * r * (claw - 0.05), r * 1.08], [side * r * (claw + 0.07), r * 1.08], [side * r * claw, r * 1.22]);
-  }
-
-  // body with a glowing reactor
-  plate(steel, [-0.5, 0.05], [0.5, 0.05], [0.62, 0.45], [0.42, 0.8], [-0.42, 0.8], [-0.62, 0.45]);
-  dot(0, r * 0.5, r * 0.19, dark);
-  dot(0, r * 0.5, r * (0.13 + Math.sin(b.age * 8) * 0.015), hot ? "#6c757d" : trim);
-  dot(0, r * 0.5, r * 0.06, "#fff");
-  // tiny T. rex arms
+  // tiny arms, always wiggling
   for (const side of [-1, 1]) {
     const wiggle = Math.sin(b.age * 9 + side) * 0.03;
-    ctx.strokeStyle = dark;
-    ctx.lineWidth = r * 0.09;
-    ctx.lineCap = "round";
-    ctx.beginPath();
-    ctx.moveTo(side * r * 0.42, r * 0.28);
-    ctx.lineTo(side * r * 0.32, r * (0.44 + wiggle));
-    ctx.lineTo(side * r * 0.25, r * (0.36 + wiggle));
-    ctx.stroke();
+    line(dark, 0.13, [side * 0.42, 0.28], [side * 0.36, 0.45 + wiggle], [side * 0.22, 0.4 + wiggle]);
+    line(skin, 0.085, [side * 0.42, 0.28], [side * 0.36, 0.45 + wiggle], [side * 0.22, 0.4 + wiggle]);
+    for (const claw of [-0.03, 0.04]) poly("#fff8e7", [side * 0.22, 0.37 + claw + wiggle], [side * 0.22, 0.42 + claw + wiggle], [side * 0.14, 0.41 + claw + wiggle]);
   }
 
-  // back spines, then the head
-  for (const x of [-0.36, -0.13, 0.13, 0.36]) shape(trim, [(x - 0.1) * r, -r * 0.72], [(x + 0.1) * r, -r * 0.72], [x * r * 1.15, -r * (1.04 - Math.abs(x) * 0.4)]);
-  const jaw = hot ? 0.2 : b.mode === "storm" ? 0.15 + Math.sin(b.age * 30) * 0.03 : 0.07;
-  plate(dark, [-0.4, -0.12], [0.4, -0.12], [0.34, 0.14 + jaw], [-0.34, 0.14 + jaw]);
-  plate(steel, [-0.42, 0.02 + jaw], [0.42, 0.02 + jaw], [0.32, 0.2 + jaw], [-0.32, 0.2 + jaw]);
-  for (let x = -0.3; x < 0.31; x += 0.15) shape("#fff", [(x - 0.055) * r, (0.03 + jaw) * r], [(x + 0.055) * r, (0.03 + jaw) * r], [x * r, (jaw - 0.08) * r]);
-  plate(steel, [-0.48, -0.72], [0.48, -0.72], [0.62, -0.42], [0.46, -0.06], [-0.46, -0.06], [-0.62, -0.42]);
-  for (let x = -0.36; x < 0.4; x += 0.18) shape("#fff", [(x - 0.07) * r, -0.06 * r], [(x + 0.07) * r, -0.06 * r], [x * r, 0.09 * r]);
+  // leather straps that hold the guns on
+  for (const side of [-1, 1]) line("#6f4518", 0.09, [side * -0.3, 0.62], [side * 0.5, 0.08]);
+  oval("#ffd60a", 0, 0.38, 0.08, 0.08);
+
+  // lower jaw, tongue and mouth
+  const jaw = hot ? 0.22 : b.mode === "storm" ? 0.18 + Math.sin(b.age * 26) * 0.03 : 0.08 + breathe;
+  oval(dark, 0, 0.0 + jaw, 0.42, 0.24);
+  oval(skin, 0, -0.01 + jaw, 0.38, 0.2);
+  oval("#6a040f", 0, -0.07 + jaw * 0.6, 0.36, 0.12 + jaw * 0.5);
+  oval("#ff6b81", 0, 0.03 + jaw * 0.8, 0.2, 0.07);
+  for (const x of [-0.26, -0.13, 0, 0.13, 0.26]) poly("#fff", [x - 0.045, 0.06 + jaw], [x + 0.045, 0.06 + jaw], [x, -0.04 + jaw]);
+
+  // head: a wide brow and a big rounded snout
+  for (const x of [-0.3, -0.1, 0.1, 0.3]) poly(stripe, [x - 0.1, -0.68], [x + 0.1, -0.68], [x * 1.2, -0.95 + Math.abs(x) * 0.4]);
+  oval(dark, 0, -0.44, 0.56, 0.37);
+  oval(dark, 0, -0.2, 0.5, 0.25);
+  oval(skin, 0, -0.44, 0.52, 0.33);
+  oval(skin, 0, -0.2, 0.46, 0.21);
+  for (const x of [-0.32, -0.19, -0.06, 0.07, 0.2, 0.33]) poly("#fff", [x - 0.06, -0.06 + Math.abs(x) * -0.12], [x + 0.06, -0.06 + Math.abs(x) * -0.12], [x, 0.08]);
   for (const side of [-1, 1]) {
-    // angry slanted eyes; crosses while it's overheated
+    for (const y of [-0.66, -0.55]) line(stripe, 0.05, [side * 0.12, y + 0.02], [side * 0.02, y + 0.06]);
+    oval(dark, side * 0.12, -0.24, 0.045, 0.03, side * 0.5);
+    // reptile eyes that watch the ship, or dizzy ones
+    oval(dark, side * 0.33, -0.46, 0.17, 0.15);
+    oval("#ffe066", side * 0.33, -0.45, 0.13, 0.12);
     if (hot) {
-      ctx.strokeStyle = "#fff";
-      ctx.lineWidth = r * 0.05;
-      for (const lean of [-1, 1]) {
-        ctx.beginPath();
-        ctx.moveTo(r * (side * 0.27 - 0.09), -r * (0.42 - lean * 0.09));
-        ctx.lineTo(r * (side * 0.27 + 0.09), -r * (0.42 + lean * 0.09));
-        ctx.stroke();
-      }
+      for (const lean of [-1, 1]) line(dark, 0.04, [side * 0.33 - 0.07, -0.45 - lean * 0.07], [side * 0.33 + 0.07, -0.45 + lean * 0.07]);
     } else {
-      plate(dark, [side * 0.1, -0.36], [side * 0.46, -0.58], [side * 0.46, -0.36], [side * 0.18, -0.27]);
-      shape("#ff1744", [side * r * 0.15, -r * 0.355], [side * r * 0.42, -r * 0.51], [side * r * 0.42, -r * 0.38], [side * r * 0.2, -r * 0.305]);
-      dot(side * r * 0.31, -r * 0.4, r * 0.035, "#fff");
+      const look = Math.atan2(ship.y - b.y, ship.x - b.x);
+      oval("#1a1a2e", side * 0.33 + Math.cos(look) * 0.05, -0.45 + Math.sin(look) * 0.04, 0.035, 0.085);
+      line(dark, 0.075, [side * 0.16, -0.5], [side * 0.5, -0.63]);
     }
-    dot(side * r * 0.1, -r * 0.17, r * 0.03, dark);
-    dot(side * r * 0.52, -r * 0.42, r * 0.03, dark);
   }
-
   if (b.flash > 0) {
     ctx.globalAlpha = 0.35;
-    dot(0, r * 0.05, r * 0.95, "#fff");
+    dot(0, r * 0.1, r * 0.95, "#fff");
     ctx.globalAlpha = 1;
   }
 
-  // shoulder guns: six spinning barrels each, glowing as they heat up
+  // the guns: spinning barrels that glow as they heat up
   for (const side of [-1, 1]) {
     const aim = b.guns ? b.guns[side] : Math.PI / 2;
     const kick = b.kick ? b.kick[side] : 0;
-    ctx.strokeStyle = dark;
-    ctx.lineWidth = r * 0.2;
-    ctx.beginPath();
-    ctx.moveTo(side * r * 0.5, r * 0.15);
-    ctx.lineTo(side * r * 1.12, -r * 0.12);
-    ctx.stroke();
+    line("#6f4518", 0.15, [side * 0.5, 0.12], [side * 1.12, -0.12]);
     ctx.save();
     ctx.translate(side * r * 1.12, -r * 0.12);
     ctx.rotate(aim);
@@ -2710,16 +3020,247 @@ function drawRex(b) {
     ctx.fillStyle = "#ff5400";
     ctx.fillRect(r * 0.35, -r * 0.17, r * 0.37, r * 0.34);
     ctx.globalAlpha = 1;
-    ctx.fillStyle = dark;
+    ctx.fillStyle = "#343a40";
     ctx.fillRect(r * 0.56, -r * 0.19, r * 0.08, r * 0.38);
-    dot(0, 0, r * 0.29, dark);
-    dot(0, 0, r * 0.23, steel);
-    dot(0, 0, r * 0.1, trim);
+    dot(0, 0, r * 0.25, "#343a40");
+    dot(0, 0, r * 0.19, "#8d99ae");
+    dot(0, 0, r * 0.08, "#ffd60a");
     if (kick > 0.3) {
       shape("#ff9e00", [r * 0.72, -r * 0.16], [r * (0.95 + kick * 0.2), 0], [r * 0.72, r * 0.16]);
       dot(r * 0.78, 0, r * 0.1, "#fff3b0");
     }
     ctx.restore();
+  }
+  ctx.restore();
+}
+
+function drawIceDragon(b) {
+  const r = b.r;
+  const { oval, poly, line } = bossPens(r);
+  const [skin, dark, wing, crystal] = [
+    ["#48b5e0", "#03496b", "#90e0ef", "#e0fbfc"],
+    ["#4361ee", "#1d1a78", "#a0c4ff", "#caf0f8"],
+    ["#5a189a", "#240046", "#c8b6ff", "#ff99c8"],
+  ][b.phase - 1];
+  const angry = b.mode !== "rest";
+  const flap = Math.sin(b.age * (angry ? 9 : 4.5));
+  ctx.save();
+  ctx.translate(b.x, b.y);
+
+  // wings, made of ribs and frosty skin
+  for (const side of [-1, 1]) {
+    const up = flap * 0.22;
+    const tips = [[1.5, -0.62 - up], [1.62, -0.05 - up * 0.7], [1.3, 0.38 - up * 0.4], [0.8, 0.55]];
+    const edge = [];
+    tips.forEach((tip, i) => {
+      edge.push(tip);
+      if (tips[i + 1]) edge.push([(tip[0] + tips[i + 1][0]) / 2 - 0.18, (tip[1] + tips[i + 1][1]) / 2 - 0.05]);
+    });
+    ctx.globalAlpha = 0.88;
+    poly(wing, [side * 0.25, 0], ...edge.map(([x, y]) => [side * x, y]), [side * 0.25, 0.4]);
+    ctx.globalAlpha = 1;
+    for (const [x, y] of tips) line(dark, 0.05, [side * 0.28, 0.08], [side * x, y]);
+    poly(crystal, [side * 1.44, -0.58 - up], [side * 1.56, -0.56 - up], [side * 1.56, -0.86 - up]);
+  }
+
+  // tail curling below, with a crystal on the tip
+  const swing = Math.sin(b.age * 2) * 0.25;
+  line(dark, 0.27, [0, 0.6], [swing, 1.05], [swing * 2.2, 1.25]);
+  line(skin, 0.19, [0, 0.6], [swing, 1.05], [swing * 2.2, 1.25]);
+  poly(crystal, [swing * 2.2 - 0.14, 1.22], [swing * 2.2 + 0.14, 1.22], [swing * 2.4, 1.55]);
+
+  // body and belly plates
+  oval(dark, 0, 0.35, 0.47, 0.52);
+  oval(skin, 0, 0.35, 0.42, 0.47);
+  for (let i = 0; i < 4; i++) oval(crystal, 0, 0.3 + i * 0.13, 0.24 - i * 0.03, 0.05);
+  for (const side of [-1, 1]) {
+    oval(dark, side * 0.36, 0.72, 0.17, 0.13);
+    oval(skin, side * 0.36, 0.7, 0.14, 0.1);
+    for (const claw of [0.27, 0.36, 0.45]) poly("#fff", [side * claw - 0.03, 0.76], [side * claw + 0.03, 0.76], [side * claw, 0.88]);
+  }
+
+  // crown of ice crystals, then the head
+  for (const [x, height] of [[-0.42, 0.42], [-0.22, 0.34], [0, 0.44], [0.22, 0.34], [0.42, 0.42]]) {
+    poly(dark, [x - 0.1, -0.55], [x + 0.1, -0.55], [x * 1.5, -0.62 - height]);
+    poly(crystal, [x - 0.06, -0.55], [x + 0.06, -0.55], [x * 1.45, -0.55 - height]);
+  }
+  oval(dark, 0, -0.32, 0.53, 0.4);
+  oval(skin, 0, -0.32, 0.48, 0.35);
+  oval(dark, 0, -0.02, 0.36, 0.25);
+  oval(skin, 0, -0.04, 0.32, 0.21);
+  for (const side of [-1, 1]) {
+    poly(crystal, [side * 0.46, -0.3], [side * 0.48, -0.08], [side * 0.76, -0.1]);
+    oval(dark, side * 0.11, -0.12, 0.04, 0.03);
+    drawEye(b, side * r * 0.24, -r * 0.38, r * 0.13, MAX_FORM);
+  }
+  const open = b.mode === "breath" ? 0.13 : b.mode === "inhale" ? 0.09 : 0.03;
+  oval("#03045e", 0, 0.06, 0.2, open);
+  if (angry) oval("#e0fbfc", 0, 0.06, 0.13, open * 0.7);
+  for (const x of [-0.13, 0.13]) poly("#fff", [x - 0.035, 0.03], [x + 0.035, 0.03], [x, 0.15]);
+  if (b.flash > 0) {
+    ctx.globalAlpha = 0.4;
+    dot(0, 0, r * 0.9, "#fff");
+  }
+  ctx.restore();
+
+  // where the breath goes, then the breath itself
+  if (angry) {
+    const from = breathFrom(b);
+    const cone = (half, reach, color) =>
+      shape(color, [from.x, from.y], [from.x + Math.cos(b.aim - half) * reach, from.y + Math.sin(b.aim - half) * reach], [from.x + Math.cos(b.aim + half) * reach, from.y + Math.sin(b.aim + half) * reach]);
+    if (b.mode === "inhale") {
+      cone(BREATH_HALF, 1700, `rgba(144, 224, 239, ${0.12 + (1 - b.timer / INHALE_SECONDS) * 0.2})`);
+    } else {
+      const reach = clamp((BREATH_SECONDS - b.timer) / 0.25, 0, 1) * 1700;
+      cone(BREATH_HALF, reach, "rgba(72, 202, 228, 0.5)");
+      cone(BREATH_HALF * 0.55, reach, "rgba(224, 251, 252, 0.6)");
+      for (let i = 0; i < 34; i++) {
+        const dist = ((b.age * 900 + i * 71) % 1000) * Math.min(1, reach / 1000);
+        const angle = b.aim + Math.sin(i * 7.3) * BREATH_HALF * 0.9;
+        dot(from.x + Math.cos(angle) * dist, from.y + Math.sin(angle) * dist, 3 + (i % 4) * 2, "#fff");
+      }
+    }
+  }
+  for (const icicle of b.icicles || []) {
+    const x = icicle.x + Math.sin(b.age * 50) * 2;
+    ctx.fillStyle = "rgba(202, 240, 248, 0.13)";
+    ctx.fillRect(icicle.x - 13, 0, 26, H);
+    drawSpecialShot({ x, y: 18, r: 13, look: "icicle" });
+  }
+}
+
+function drawSpider(b) {
+  const r = b.r;
+  const { oval, poly, line } = bossPens(r);
+  const [skin, dark, glow] = [
+    ["#5a3d8a", "#20103c", "#9ef01a"],
+    ["#8a2c5f", "#3a0a26", "#ffd60a"],
+    ["#b3261e", "#3d0502", "#ff9e00"],
+  ][b.phase - 1];
+  const down = ["drop", "bite", "climb"].includes(b.mode);
+  if (b.mode === "stalk") {
+    // where it's about to drop
+    const near = 1 - Math.max(0, b.timer) / STALK_SECONDS;
+    ctx.fillStyle = `rgba(255, 77, 109, ${0.12 + near * 0.22})`;
+    ctx.fillRect(b.x - r * 0.85, 0, r * 1.7, H);
+  }
+  // its thread
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.8)";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(b.x, 0);
+  ctx.lineTo(b.x, b.y - r * 0.6);
+  ctx.stroke();
+
+  ctx.save();
+  ctx.translate(b.x, b.y);
+  // eight jointed legs, spread wide when it drops
+  const pace = b.mode === "rest" ? 9 : 3;
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 4; i++) {
+      const step = Math.sin(b.age * pace + i * 1.7 + side) * 0.08;
+      const spread = down ? 0.15 : 0;
+      const knee = [side * (0.85 + spread), -0.62 + i * 0.36 + step];
+      const foot = [side * (1.2 + spread * 1.4 - Math.abs(i - 1.5) * 0.08), -0.12 + i * 0.4 - step];
+      const hip = [side * 0.35, -0.08 + i * 0.09];
+      for (const [color, width] of [[dark, 0.15], [skin, 0.09]]) {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = width * r;
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        ctx.beginPath();
+        for (const [x, y] of [hip, knee, foot]) ctx.lineTo(x * r, y * r);
+        ctx.stroke();
+      }
+      dot(knee[0] * r, knee[1] * r, r * 0.06, glow);
+    }
+  }
+  // round back end with a glowing star on it, then the head
+  oval(dark, 0, -0.42, 0.64, 0.56);
+  oval(skin, 0, -0.42, 0.59, 0.51);
+  ctx.globalAlpha = 0.75 + Math.sin(b.age * 5) * 0.25;
+  const star = Array.from({ length: 10 }, (_, i) => {
+    const angle = -Math.PI / 2 + (i / 10) * Math.PI * 2;
+    const size = i % 2 ? 0.12 : 0.28;
+    return [Math.cos(angle) * size, -0.52 + Math.sin(angle) * size];
+  });
+  poly(glow, ...star);
+  ctx.globalAlpha = 1;
+  oval(dark, 0, 0.16, 0.5, 0.41);
+  oval(skin, 0, 0.15, 0.45, 0.36);
+  for (const [x, y, size] of [[0.17, 0.12, 0.13], [0.35, 0.02, 0.075], [0.1, -0.09, 0.06], [0.26, -0.11, 0.05]]) {
+    for (const side of [-1, 1]) {
+      oval("#fff", side * x, y, size, size);
+      const look = Math.atan2(ship.y - b.y, ship.x - b.x);
+      oval("#d00000", side * x + Math.cos(look) * size * 0.35, y + Math.sin(look) * size * 0.35, size * 0.55, size * 0.55);
+    }
+  }
+  const bite = b.mode === "bite" ? 0.08 : Math.sin(b.age * 6) * 0.02;
+  for (const side of [-1, 1]) {
+    line(dark, 0.04, [side * 0.04, 0.0], [side * 0.3, -0.05]);
+    poly("#fff8e7", [side * 0.08, 0.36], [side * 0.24, 0.36], [side * (0.1 - bite), 0.66]);
+    dot(side * (0.1 - bite) * r, 0.68 * r, r * 0.035, glow);
+  }
+  if (b.flash > 0) {
+    ctx.globalAlpha = 0.4;
+    dot(0, -r * 0.1, r * 0.8, "#fff");
+  }
+  ctx.restore();
+}
+
+function drawGhostShip(b) {
+  const r = b.r;
+  const { oval, poly, line } = bossPens(r);
+  const [glow, wood, dark, sail] = [
+    ["#80ffdb", "#1f6f68", "#073b3a", "#d8fff5"],
+    ["#c77dff", "#5b3a8c", "#240046", "#f0dcff"],
+    ["#ff5d73", "#8a2433", "#33050d", "#ffd9de"],
+  ][b.phase - 1];
+  if (b.mode === "ready") {
+    // the lane that's safe
+    const half = Math.min(LANE, W * 0.4) / 2;
+    ctx.fillStyle = `rgba(158, 240, 26, ${0.16 + Math.sin(b.age * 9) * 0.05})`;
+    ctx.fillRect(b.lane - half, 0, half * 2, H);
+  }
+  const alpha = b.fade ?? 1;
+  ctx.save();
+  ctx.translate(b.x, b.y + Math.sin(b.age * 2) * r * 0.05);
+  ctx.rotate(Math.sin(b.age * 1.5) * 0.05);
+  ctx.globalAlpha = 0.16 * alpha;
+  dot(0, 0, r * 1.45, glow);
+  ctx.globalAlpha = alpha;
+
+  // masts, torn sails and flags
+  for (const [x, top, half] of [[-0.62, -0.78, 0.27], [0.62, -0.78, 0.27], [0, -1.02, 0.42]]) {
+    line(dark, 0.06, [x, 0.3], [x, top - 0.12]);
+    const puff = Math.sin(b.age * 3 + x) * 0.03;
+    const bottom = 0.02;
+    poly(sail, [x - half * 0.8, top], [x + half * 0.8, top], [x + half + puff, bottom - 0.1], [x + half * 0.6, bottom - 0.02], [x + half * 0.35, bottom - 0.14], [x, bottom + 0.02], [x - half * 0.35, bottom - 0.12], [x - half * 0.7, bottom], [x - half - puff, bottom - 0.1]);
+    line(dark, 0.045, [x - half * 0.95, top], [x + half * 0.95, top]);
+  }
+  // skull and crossed bones on the big sail
+  for (const side of [-1, 1]) line(dark, 0.05, [side * -0.24, -0.28], [side * 0.24, -0.52]);
+  oval(dark, 0, -0.55, 0.2, 0.18);
+  oval(dark, 0, -0.4, 0.12, 0.09);
+  for (const side of [-1, 1]) oval(glow, side * 0.08, -0.54, 0.055, 0.06);
+  poly(glow, [-0.025, -0.44], [0.025, -0.44], [0, -0.49]);
+
+  // the hull, with glowing cannon ports
+  poly(dark, [-1.12, 0.05], [-0.85, 0.2], [0.85, 0.2], [1.12, 0.05], [0.84, 0.82], [-0.84, 0.82]);
+  poly(wood, [-1.03, 0.15], [-0.83, 0.26], [0.83, 0.26], [1.03, 0.15], [0.79, 0.76], [-0.79, 0.76]);
+  for (const y of [0.42, 0.6]) line(dark, 0.02, [-0.88 + (y - 0.4) * 0.3, y], [0.88 - (y - 0.4) * 0.3, y]);
+  for (const x of [-0.6, 0, 0.6]) {
+    oval(dark, x, 0.48, 0.15, 0.15);
+    oval(b.mode === "ready" ? "#fff3b0" : glow, x, 0.48, 0.09 + Math.sin(b.age * 7 + x * 5) * 0.015, 0.09);
+  }
+  // ghostly mist it floats on
+  for (let i = 0; i < 7; i++) {
+    ctx.globalAlpha = 0.4 * alpha;
+    oval(glow, -0.84 + i * 0.28 + Math.sin(b.age * 2 + i) * 0.05, 0.86 + Math.sin(b.age * 3 + i * 1.4) * 0.04, 0.22, 0.09);
+  }
+  if (b.flash > 0) {
+    ctx.globalAlpha = 0.4;
+    dot(0, 0, r * 0.95, "#fff");
   }
   ctx.restore();
 }
@@ -2737,8 +3278,9 @@ function drawBoss(b) {
     drawKraken(b);
     return;
   }
-  if (b.type === "rex") {
-    drawRex(b);
+  const paint = { rex: drawRex, icedragon: drawIceDragon, spider: drawSpider, ghostship: drawGhostShip }[b.type];
+  if (paint) {
+    paint(b);
     return;
   }
   // drawn as a normal monster, scaled up
@@ -3230,6 +3772,18 @@ function draw() {
     if (!inFrog()) paintTrail(ctx, TRAILS[trails.using], trailPoints, trailBits, elapsed);
     drawShip();
     if (shielded && !warp) drawBubble();
+    if (slowTimer > 0 && !warp) {
+      // frost or web, whichever slowed it
+      ctx.globalAlpha = Math.min(0.6, slowTimer);
+      ctx.strokeStyle = ICE;
+      ctx.lineWidth = 3;
+      for (let i = 0; i < 3; i++) {
+        ctx.beginPath();
+        ctx.ellipse(ship.x, ship.y, 36, 13, (i * Math.PI) / 3 + 0.4, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    }
   }
   if (boss && boss.ink) drawInk(boss);
   for (const s of sparks) {
@@ -3532,7 +4086,7 @@ document.getElementById("lock-form").addEventListener("submit", async (e) => {
 // tab; only its salted hash is here, since anyone can read this file.
 const DEV_SALT = [72, 170, 248, 198, 11, 116, 117, 241, 70, 71, 254, 3, 233, 97, 172, 6];
 const DEV_HASH = "8fd39f99272d6432566eff75792cda67601c6fa8acf187850b5311d815e8d0be";
-const DEV_LEVELS = BOSS_EVERY * BOSS_ORDER.length * 2; // as buttons; type a number for later ones
+const DEV_LEVELS = BOSS_EVERY * BOSS_ORDER.length; // as buttons; type a number for later ones
 const devForm = document.getElementById("dev-form");
 const devInput = document.getElementById("dev-input");
 const devNote = document.getElementById("dev-note");
@@ -3950,7 +4504,7 @@ boardArea.addEventListener("pointerdown", (e) => {
 boardArea.addEventListener("pointermove", (e) => {
   if (!drag || e.pointerId !== drag.id) return;
   if (running && !warp) {
-    const scale = (W / canvas.clientWidth) * (drag.touch ? TOUCH_SPEED : MOUSE_SPEED);
+    const scale = (W / canvas.clientWidth) * (drag.touch ? TOUCH_SPEED : MOUSE_SPEED) * (slowTimer > 0 ? 0.55 : 1);
     placeShip(ship.x + (e.clientX - drag.x) * scale, ship.y + (e.clientY - drag.y) * scale);
   }
   drag.x = e.clientX;

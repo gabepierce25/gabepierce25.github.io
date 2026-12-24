@@ -149,6 +149,22 @@ const sound = (() => {
       hiss("highpass", 3000, t, 1.1, 0.3);
       tone("sawtooth", 420, 50, t, 0.9, 0.18);
     },
+    ice: (t) => {
+      tone("triangle", 1900, 1300, t, 0.12, 0.2);
+      tone("triangle", 2500, 1700, t + 0.06, 0.14, 0.14);
+    },
+    breath: (t) => {
+      hiss("bandpass", 1900, t, 1.5, 0.5);
+      hiss("lowpass", 500, t, 1.4, 0.4);
+    },
+    web: (t) => {
+      tone("sine", 900, 260, t, 0.15, 0.25);
+      hiss("highpass", 2600, t, 0.12, 0.16);
+    },
+    cannon: (t) => {
+      hiss("lowpass", 600, t, 0.35, 0.7);
+      tone("sine", 140, 45, t, 0.3, 0.5);
+    },
     alarm: (t) => {
       for (let i = 0; i < 3; i++) tone("sawtooth", 420, 840, t + i * 0.42, 0.38, 0.2);
     },

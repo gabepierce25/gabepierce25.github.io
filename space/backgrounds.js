@@ -84,6 +84,30 @@ const paintBackground = (() => {
       clouds: [["#ff006e", 0.5, 1, 560], ["#3a86ff", 0.1, 0.4, 380], ["#8338ec", 0.9, 0.3, 380]],
       scene: (p) => p.city("#0a0118", ["#ff006e", "#00f5d4", "#ffbe0b"]),
     },
+    // frozen world
+    {
+      sky: ["#03132b", "#0a3a5c"],
+      clouds: [["#caf0f8", 0.5, 1, 520], ["#48cae4", 0.9, 0.3, 380]],
+      scene: (p) => {
+        p.aurora(["#80ffdb", "#90e0ef"]);
+        p.mountains("#ade8f4", 95);
+      },
+    },
+    // the spider's lair
+    {
+      sky: ["#0a0612", "#1c0b2e"],
+      clouds: [["#70e000", 0.1, 0.9, 420], ["#7b2cbf", 0.8, 0.3, 480]],
+      scene: (p) => p.webs("#cdb4db"),
+    },
+    // ghostly seas
+    {
+      sky: ["#02110f", "#06302b"],
+      clouds: [["#2ec4b6", 0.3, 0.8, 520], ["#80ffdb", 0.85, 0.2, 360]],
+      scene: (p) => {
+        p.galaxy(0.5, 0.45, 330, "#80ffdb", "#e0fbfc");
+        p.mountains("#021a17", 70);
+      },
+    },
   ];
 
   function painter(ctx, W, H) {
@@ -150,6 +174,27 @@ const paintBackground = (() => {
         }
         ctx.lineTo(W, H);
         ctx.fill();
+      },
+      // big cobwebs in the top corners
+      webs(color) {
+        ctx.strokeStyle = color;
+        ctx.globalAlpha = 0.28;
+        ctx.lineWidth = 2;
+        const size = fit(420);
+        for (const [cx, side] of [[0, 1], [W, -1]]) {
+          const at = (i, dist) => [cx + side * Math.cos((i / 5) * (Math.PI / 2)) * dist, Math.sin((i / 5) * (Math.PI / 2)) * dist];
+          ctx.beginPath();
+          for (let i = 0; i <= 5; i++) {
+            ctx.moveTo(cx, 0);
+            ctx.lineTo(...at(i, size));
+          }
+          for (let ring = 1; ring <= 6; ring++) {
+            ctx.moveTo(...at(0, (size * ring) / 6.4));
+            for (let i = 1; i <= 5; i++) ctx.quadraticCurveTo(...at(i - 0.5, (size * ring) / 7.4), ...at(i, (size * ring) / 6.4));
+          }
+          ctx.stroke();
+        }
+        ctx.globalAlpha = 1;
       },
       // towers with lit windows
       city(color, lights) {
