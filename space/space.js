@@ -37,10 +37,10 @@ const MAX_FORM = 5; // monsters evolve once per level, up to this form
 const BANNER_SECONDS = 2.2;
 const BACKDROP_SECONDS = 1.5; // fade from one level's background to the next
 const BOSS_EVERY = 3; // a boss guards every third level
-const BOSS_NAMES = { cyclops: "Laser Cyclops", flower: "Space Sunflower", frog: "Space Frog", kraken: "Space Kraken" };
-const BOSS_ORDER = ["cyclops", "flower", "frog", "kraken"]; // one per galaxy, then around again
-const BOSS_TOUGHNESS = { cyclops: 1, flower: 1.4, frog: 1.3, kraken: 1.3 }; // multiplies its health
-const BOSS_BODY = { flower: "#ffc300", frog: "#38b000", kraken: "#0096a7" }; // the cyclops changes color
+const BOSS_NAMES = { cyclops: "Laser Cyclops", flower: "Space Sunflower", frog: "Space Frog", kraken: "Space Kraken", rex: "Mecha Rex" };
+const BOSS_ORDER = ["cyclops", "flower", "frog", "kraken", "rex"]; // one per galaxy, then around again
+const BOSS_TOUGHNESS = { cyclops: 1, flower: 1.4, frog: 1.3, kraken: 1.3, rex: 1.2 }; // multiplies its health
+const BOSS_BODY = { flower: "#ffc300", frog: "#38b000", kraken: "#0096a7", rex: "#8d99ae" }; // the cyclops changes color
 const TONGUE_WIDTH = 30;
 const TONGUE_AIM_SECONDS = 1; // the warning before the tongue comes out
 const TONGUE_LOCK_SECONDS = 0.4; // stops following the ship this long before
@@ -51,6 +51,9 @@ const ARM_WIDTH = 46; // the kraken's tentacles
 const ARM_WARN_SECONDS = 1; // bubbles show where they'll come up
 const ARM_UP_SECONDS = 0.95;
 const INK_SECONDS = 3.5;
+const SPIN_UP_SECONDS = 1.1; // the mecha rex's guns glow before the bullet storm
+const STORM_SECONDS = 3.4;
+const OVERHEAT_SECONDS = 2.4; // can't shoot, and takes double damage
 const GATHER_SECONDS = 1.1; // the flower's petals glow before it sprays
 const BLOOM_SECONDS = 2.4;
 const BOSS_COLORS = ["#7209b7", "#0077b6", "#bc3908", "#343a40"]; // then around again
@@ -371,7 +374,7 @@ function showContinue() {
   restartBtn.textContent = checkpoint ? "New Game" : "Play Again";
 }
 
-// developer mode: play any level without losing hearts, and nothing is saved
+// developer mode: play any level without losing hearts or ammo, and nothing is saved
 let developing = false;
 const practicing = () => developing || testLevel > 0;
 
@@ -524,7 +527,8 @@ function levelUp() {
 // A giant cyclops with laser eyes, then a super boss: a space flower in an
 // astronaut helmet that fires the bats' and ghosts' laser balls, then a space
 // frog that fires them too and eats the ship with its tongue, then a kraken whose
-// tentacles burst up from below. Then around again.
+// tentacles burst up from below, then a robot T. rex with rapid-fire guns. Then
+// around again.
 
 function spawnBoss() {
   const rank = level / BOSS_EVERY; // 1 for the first boss, 2 for the next...
@@ -549,7 +553,7 @@ function spawnBoss() {
     attack: 0,
     beams: 1,
     flash: 0,
-    mode: "rest", // cyclops: rest, charge, beam. flower: rest, gather, bloom. frog, kraken: see their updates.
+    mode: "rest", // cyclops: rest, charge, beam. flower: rest, gather, bloom. The others: see their updates.
     timer: 3,
     shotTimer: 2.2,
     aim: Math.PI / 2,
@@ -1285,6 +1289,96 @@ function updateKraken(b, dt, fury) {
   }
 }
 
+// ---------- the mecha rex ----------
+// rest: both guns fire bursts at the ship. spin: the barrels glow. storm: the guns
+// sweep across the board, with gaps between the bursts to slip through. hot: the
+// guns have overheated, the time to hit it. Its last phase adds homing missiles.
+
+const BULLET = "#ffd60a";
+const gunOf = (b, side) => ({ x: b.x + side * b.r * 1.12, y: b.y - b.r * 0.12 });
+
+function fireGun(b, side, angle) {
+  const gun = gunOf(b, side);
+  const reach = b.r * 0.75;
+  const from = { x: gun.x + Math.cos(angle) * reach, y: gun.y + Math.sin(angle) * reach - 12 };
+  addShot(from, angle, 0.9, BULLET, { r: 5 });
+  b.kick[side] = 1;
+}
+
+function updateRex(b, dt, fury) {
+  b.guns = b.guns || { "-1": Math.PI / 2, 1: Math.PI / 2 };
+  b.kick = b.kick || { "-1": 0, 1: 0 };
+  b.barrels = (b.barrels || 0) + dt * (b.mode === "hot" ? 1 : b.mode === "rest" ? 14 : 30);
+  b.clock = (b.clock || 0) + dt; // since the mode began
+  for (const side of [-1, 1]) b.kick[side] = Math.max(0, b.kick[side] - dt * 12);
+  const change = (mode, seconds) => {
+    b.mode = mode;
+    b.timer = seconds;
+    b.clock = 0;
+    b.shotTimer = 0;
+  };
+  // stomps from side to side, and stands its ground for the storm
+  b.sway += dt * 0.6 * fury * (b.mode === "rest" ? 1 : 0.12);
+  b.x = W / 2 + Math.sin(b.sway) * Math.max(0, W / 2 - b.r * 1.55);
+
+  const shoot = (perSecond) => {
+    b.shotTimer -= dt;
+    if (b.shotTimer > 0) return;
+    b.shotTimer = 1 / perSecond;
+    for (const side of [-1, 1]) fireGun(b, side, b.guns[side] + rand(-0.035, 0.035));
+    b.rounds = (b.rounds || 0) + 1;
+    if (b.rounds % 3 === 1) sound.play("gun");
+  };
+
+  if (b.mode === "rest") {
+    const bursting = b.clock > 0.8 && b.clock % 1.5 < 0.95;
+    for (const side of [-1, 1]) {
+      const gun = gunOf(b, side);
+      const want = Math.atan2(ship.y - gun.y, ship.x - gun.x);
+      // too heavy to keep up with a moving ship while firing
+      const turn = (bursting ? 0.35 : 4) * dt;
+      b.guns[side] += clamp(want - b.guns[side], -turn, turn);
+    }
+    if (bursting) shoot(13 + b.phase);
+    if (b.timer <= 0 && !bursting) {
+      change("spin", SPIN_UP_SECONDS);
+      sound.play("spinUp");
+    }
+  } else if (b.mode === "spin") {
+    for (const side of [-1, 1]) {
+      const want = Math.PI / 2 - side * 0.75;
+      b.guns[side] += clamp(want - b.guns[side], -3 * dt, 3 * dt);
+    }
+    if (b.timer <= 0) {
+      change("storm", STORM_SECONDS);
+      shake(0.6);
+    }
+  } else if (b.mode === "storm") {
+    for (const side of [-1, 1]) b.guns[side] = Math.PI / 2 - side * 0.75 * Math.cos(b.clock * 1.5);
+    if (b.clock % 0.62 < 0.36) shoot(20 + b.phase * 2);
+    if (b.phase === 3 && Math.floor(b.clock / 1.2) !== Math.floor((b.clock - dt) / 1.2)) {
+      for (const side of [-1, 1]) {
+        addShot({ x: b.x + side * b.r * 0.6, y: b.y }, Math.PI / 2 + side * 0.9, 0.7, "#ff4d6d", { homing: 1.6, r: 9 });
+      }
+      sound.play("ghost");
+    }
+    if (b.timer <= 0) {
+      change("hot", OVERHEAT_SECONDS);
+      popUps.push({ text: "OVERHEATED!", x: b.x, y: b.y + b.r * 1.7, life: 1.6 });
+      sound.play("steam");
+    }
+  } else {
+    for (const side of [-1, 1]) {
+      b.guns[side] += clamp(Math.PI / 2 - b.guns[side], -2 * dt, 2 * dt);
+      if (Math.random() < dt * 16) {
+        const gun = gunOf(b, side);
+        sparks.push({ x: gun.x + rand(-12, 12), y: gun.y, vx: rand(-25, 25), vy: rand(-130, -60), life: rand(0.5, 1), color: "#dee2e6" });
+      }
+    }
+    if (b.timer <= 0) change("rest", 4.6 / fury);
+  }
+}
+
 function updateBoss(dt) {
   const b = boss;
   b.age += dt;
@@ -1303,6 +1397,10 @@ function updateBoss(dt) {
   }
   if (b.type === "kraken") {
     updateKraken(b, dt, fury);
+    return;
+  }
+  if (b.type === "rex") {
+    updateRex(b, dt, fury);
     return;
   }
 
@@ -1363,7 +1461,7 @@ function angerBoss(phase) {
 }
 
 function damageBoss(x, y, power) {
-  boss.health -= power;
+  boss.health -= boss.mode === "hot" ? power * 2 : power;
   boss.flash = 0.08;
   burst(x, y, "#fff");
   sound.play("crack");
@@ -1427,7 +1525,7 @@ function fire() {
     sound.play("empty");
     return;
   }
-  ammo -= 1;
+  if (!developing) ammo -= 1;
   // one ammo fires every barrel at once
   const barrels = [[0], [-11, 11], [-18, 0, 18]][Math.min(2, owned.guns)];
   const power = owned.guns === 3 ? 2 : 1;
@@ -2490,6 +2588,142 @@ function drawInk(b) {
   ctx.globalAlpha = 1;
 }
 
+function drawRex(b) {
+  const r = b.r;
+  const [steel, dark, trim] = [
+    ["#8d99ae", "#2b2d42", "#48cae4"],
+    ["#b08968", "#3d2314", "#ff9e00"],
+    ["#495057", "#0b0c10", "#ff1744"],
+  ][b.phase - 1];
+  const hot = b.mode === "hot";
+  const heat = hot ? Math.max(0, b.timer) / OVERHEAT_SECONDS : b.mode === "storm" ? 1 : b.mode === "spin" ? 1 - Math.max(0, b.timer) / SPIN_UP_SECONDS : 0;
+  const stomp = b.mode === "rest" ? Math.abs(Math.sin(b.age * 5)) * r * 0.05 : 0;
+  // metal plates: a shape with a dark outline, in units of r
+  const plate = (color, ...points) => {
+    ctx.fillStyle = color;
+    ctx.strokeStyle = dark;
+    ctx.lineWidth = r * 0.045;
+    ctx.lineJoin = "round";
+    ctx.beginPath();
+    for (const [x, y] of points) ctx.lineTo(x * r, y * r);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  };
+  ctx.save();
+  ctx.translate(b.x, b.y - stomp);
+
+  // rocket flames under its feet
+  for (const side of [-1, 1]) {
+    const flame = 0.28 + Math.sin(b.age * 40 + side) * 0.07;
+    shape("#ff5400", [side * r * 0.2, r * 1.12], [side * r * 0.56, r * 1.12], [side * r * 0.38, r * (1.2 + flame)]);
+    shape("#ffd60a", [side * r * 0.29, r * 1.12], [side * r * 0.47, r * 1.12], [side * r * 0.38, r * (1.14 + flame * 0.6)]);
+  }
+
+  // tail swinging behind, with a spike on the end
+  const swing = Math.sin(b.age * 2.4) * 0.35;
+  for (let i = 5; i >= 0; i--) {
+    const x = swing * (i / 2.5) + (i * 0.17);
+    dot(x * r, (0.72 - i * 0.06) * r, r * (0.27 - i * 0.03), dark);
+    dot(x * r, (0.72 - i * 0.06) * r, r * (0.23 - i * 0.03), i % 2 ? steel : trim);
+  }
+
+  // legs and clawed feet
+  for (const side of [-1, 1]) {
+    plate(steel, [side * 0.18, 0.55], [side * 0.62, 0.5], [side * 0.6, 0.95], [side * 0.2, 0.95]);
+    plate(dark, [side * 0.12, 0.93], [side * 0.68, 0.93], [side * 0.74, 1.12], [side * 0.08, 1.12]);
+    for (const claw of [0.14, 0.38, 0.62]) shape("#f8f9fa", [side * r * (claw - 0.05), r * 1.08], [side * r * (claw + 0.07), r * 1.08], [side * r * claw, r * 1.22]);
+  }
+
+  // body with a glowing reactor
+  plate(steel, [-0.5, 0.05], [0.5, 0.05], [0.62, 0.45], [0.42, 0.8], [-0.42, 0.8], [-0.62, 0.45]);
+  dot(0, r * 0.5, r * 0.19, dark);
+  dot(0, r * 0.5, r * (0.13 + Math.sin(b.age * 8) * 0.015), hot ? "#6c757d" : trim);
+  dot(0, r * 0.5, r * 0.06, "#fff");
+  // tiny T. rex arms
+  for (const side of [-1, 1]) {
+    const wiggle = Math.sin(b.age * 9 + side) * 0.03;
+    ctx.strokeStyle = dark;
+    ctx.lineWidth = r * 0.09;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(side * r * 0.42, r * 0.28);
+    ctx.lineTo(side * r * 0.32, r * (0.44 + wiggle));
+    ctx.lineTo(side * r * 0.25, r * (0.36 + wiggle));
+    ctx.stroke();
+  }
+
+  // back spines, then the head
+  for (const x of [-0.36, -0.13, 0.13, 0.36]) shape(trim, [(x - 0.1) * r, -r * 0.72], [(x + 0.1) * r, -r * 0.72], [x * r * 1.15, -r * (1.04 - Math.abs(x) * 0.4)]);
+  const jaw = hot ? 0.2 : b.mode === "storm" ? 0.15 + Math.sin(b.age * 30) * 0.03 : 0.07;
+  plate(dark, [-0.4, -0.12], [0.4, -0.12], [0.34, 0.14 + jaw], [-0.34, 0.14 + jaw]);
+  plate(steel, [-0.42, 0.02 + jaw], [0.42, 0.02 + jaw], [0.32, 0.2 + jaw], [-0.32, 0.2 + jaw]);
+  for (let x = -0.3; x < 0.31; x += 0.15) shape("#fff", [(x - 0.055) * r, (0.03 + jaw) * r], [(x + 0.055) * r, (0.03 + jaw) * r], [x * r, (jaw - 0.08) * r]);
+  plate(steel, [-0.48, -0.72], [0.48, -0.72], [0.62, -0.42], [0.46, -0.06], [-0.46, -0.06], [-0.62, -0.42]);
+  for (let x = -0.36; x < 0.4; x += 0.18) shape("#fff", [(x - 0.07) * r, -0.06 * r], [(x + 0.07) * r, -0.06 * r], [x * r, 0.09 * r]);
+  for (const side of [-1, 1]) {
+    // angry slanted eyes; crosses while it's overheated
+    if (hot) {
+      ctx.strokeStyle = "#fff";
+      ctx.lineWidth = r * 0.05;
+      for (const lean of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(r * (side * 0.27 - 0.09), -r * (0.42 - lean * 0.09));
+        ctx.lineTo(r * (side * 0.27 + 0.09), -r * (0.42 + lean * 0.09));
+        ctx.stroke();
+      }
+    } else {
+      plate(dark, [side * 0.1, -0.36], [side * 0.46, -0.58], [side * 0.46, -0.36], [side * 0.18, -0.27]);
+      shape("#ff1744", [side * r * 0.15, -r * 0.355], [side * r * 0.42, -r * 0.51], [side * r * 0.42, -r * 0.38], [side * r * 0.2, -r * 0.305]);
+      dot(side * r * 0.31, -r * 0.4, r * 0.035, "#fff");
+    }
+    dot(side * r * 0.1, -r * 0.17, r * 0.03, dark);
+    dot(side * r * 0.52, -r * 0.42, r * 0.03, dark);
+  }
+
+  if (b.flash > 0) {
+    ctx.globalAlpha = 0.35;
+    dot(0, r * 0.05, r * 0.95, "#fff");
+    ctx.globalAlpha = 1;
+  }
+
+  // shoulder guns: six spinning barrels each, glowing as they heat up
+  for (const side of [-1, 1]) {
+    const aim = b.guns ? b.guns[side] : Math.PI / 2;
+    const kick = b.kick ? b.kick[side] : 0;
+    ctx.strokeStyle = dark;
+    ctx.lineWidth = r * 0.2;
+    ctx.beginPath();
+    ctx.moveTo(side * r * 0.5, r * 0.15);
+    ctx.lineTo(side * r * 1.12, -r * 0.12);
+    ctx.stroke();
+    ctx.save();
+    ctx.translate(side * r * 1.12, -r * 0.12);
+    ctx.rotate(aim);
+    ctx.translate(-kick * r * 0.06, 0);
+    for (let i = 0; i < 3; i++) {
+      const y = Math.sin((b.barrels || 0) + (i / 3) * Math.PI) * r * 0.13;
+      ctx.fillStyle = i % 2 ? "#adb5bd" : "#6c757d";
+      ctx.fillRect(r * 0.1, y - r * 0.04, r * 0.62, r * 0.08);
+    }
+    ctx.globalAlpha = heat * 0.75;
+    ctx.fillStyle = "#ff5400";
+    ctx.fillRect(r * 0.35, -r * 0.17, r * 0.37, r * 0.34);
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = dark;
+    ctx.fillRect(r * 0.56, -r * 0.19, r * 0.08, r * 0.38);
+    dot(0, 0, r * 0.29, dark);
+    dot(0, 0, r * 0.23, steel);
+    dot(0, 0, r * 0.1, trim);
+    if (kick > 0.3) {
+      shape("#ff9e00", [r * 0.72, -r * 0.16], [r * (0.95 + kick * 0.2), 0], [r * 0.72, r * 0.16]);
+      dot(r * 0.78, 0, r * 0.1, "#fff3b0");
+    }
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
 function drawBoss(b) {
   if (b.type === "flower") {
     drawFlower(b);
@@ -2501,6 +2735,10 @@ function drawBoss(b) {
   }
   if (b.type === "kraken") {
     drawKraken(b);
+    return;
+  }
+  if (b.type === "rex") {
+    drawRex(b);
     return;
   }
   // drawn as a normal monster, scaled up
@@ -2701,6 +2939,14 @@ function drawTokenCount() {
 }
 
 function drawAmmo() {
+  if (developing) {
+    drawBolt(22, 53, 11, "#ffd60a");
+    ctx.fillStyle = "#fff";
+    ctx.textAlign = "left";
+    ctx.font = "bold 30px sans-serif";
+    ctx.fillText("∞", 37, 64);
+    return;
+  }
   const low = ammo <= 3;
   drawBolt(22, 53, 11, low ? "#ff4d6d" : "#ffd60a");
   ctx.fillStyle = low ? "#ff4d6d" : "#fff";
@@ -3299,7 +3545,7 @@ function showDevPanel() {
   devLevels.hidden = !allowed;
   devOther.hidden = !allowed;
   document.getElementById("dev-help").textContent = allowed
-    ? "Pick a level. Nothing hurts you, and nothing is saved."
+    ? "Pick a level. Nothing hurts you, ammo never runs out, and nothing is saved."
     : "Type the password to get in.";
   devNote.textContent = "";
   devInput.value = "";

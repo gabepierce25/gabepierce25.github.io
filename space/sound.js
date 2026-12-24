@@ -140,6 +140,15 @@ const sound = (() => {
       hiss("lowpass", 2200, t, 0.5, 0.6);
       tone("sawtooth", 80, 240, t, 0.3, 0.3);
     },
+    gun: (t) => {
+      hiss("bandpass", 1500, t, 0.05, 0.3);
+      tone("square", 210, 70, t, 0.05, 0.1);
+    },
+    spinUp: (t) => tone("sawtooth", 60, 720, t, 1.1, 0.16),
+    steam: (t) => {
+      hiss("highpass", 3000, t, 1.1, 0.3);
+      tone("sawtooth", 420, 50, t, 0.9, 0.18);
+    },
     alarm: (t) => {
       for (let i = 0; i < 3; i++) tone("sawtooth", 420, 840, t + i * 0.42, 0.38, 0.2);
     },

@@ -405,6 +405,26 @@ const PILOTS = (() => {
         poly(g, "#ffb703", [-1.8, 3.2], [1.8, 3.2], [0, 5.6]);
       },
     },
+    rex: {
+      name: "Mecha Rex",
+      boss: "rex",
+      draw(g) {
+        // a steel dinosaur head with spines, red eyes and big teeth
+        for (const x of [-5, 0, 5]) poly(g, "#48cae4", [x - 2, -7], [x + 2, -7], [x * 1.2, -12.6 + Math.abs(x) * 0.3]);
+        poly(g, INK, [-6, 2], [6, 2], [5.4, 10.6], [-5.4, 10.6]);
+        poly(g, "#8d99ae", [-6.6, 7], [6.6, 7], [5, 11], [-5, 11]);
+        for (const x of [-4, -1.35, 1.35, 4]) poly(g, "#fff", [x - 1.1, 7.2], [x + 1.1, 7.2], [x, 5]);
+        poly(g, "#2b2d42", [-7.6, -8.8], [7.6, -8.8], [10.8, -3.4], [8.4, 3.6], [-8.4, 3.6], [-10.8, -3.4]);
+        poly(g, "#8d99ae", [-7, -8], [7, -8], [9.8, -3.3], [7.8, 2.9], [-7.8, 2.9], [-9.8, -3.3]);
+        for (const x of [-5.4, -1.8, 1.8, 5.4]) poly(g, "#fff", [x - 1.4, 2.7], [x + 1.4, 2.7], [x, 5.6]);
+        for (const side of [-1, 1]) {
+          poly(g, INK, [side * 1.2, -2.8], [side * 7.8, -6.6], [side * 7.6, -2.4], [side * 2.6, -1]);
+          poly(g, "#ff1744", [side * 2.4, -2.7], [side * 6.9, -5.2], [side * 6.8, -2.8], [side * 3, -1.7]);
+          dot(g, side * 5.2, -3.4, 0.7, "#fff");
+          dot(g, side * 1.6, 1, 0.6);
+        }
+      },
+    },
     panda: {
       name: "Panda",
       cost: 15,

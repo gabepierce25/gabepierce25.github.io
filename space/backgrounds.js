@@ -78,6 +78,12 @@ const paintBackground = (() => {
       clouds: [["#00b4d8", 0.2, 0.25, 460], ["#48bfe3", 0.85, 0.6, 420], ["#5e60ce", 0.5, 1, 520]],
       scene: (p) => p.aurora(["#64dfdf", "#4ea8de"]),
     },
+    // robot city
+    {
+      sky: ["#0d0221", "#3a0d4d"],
+      clouds: [["#ff006e", 0.5, 1, 560], ["#3a86ff", 0.1, 0.4, 380], ["#8338ec", 0.9, 0.3, 380]],
+      scene: (p) => p.city("#0a0118", ["#ff006e", "#00f5d4", "#ffbe0b"]),
+    },
   ];
 
   function painter(ctx, W, H) {
@@ -144,6 +150,23 @@ const paintBackground = (() => {
         }
         ctx.lineTo(W, H);
         ctx.fill();
+      },
+      // towers with lit windows
+      city(color, lights) {
+        for (let x = 0, i = 0; x < W; i++) {
+          const width = 46 + ((i * 37) % 40);
+          const height = 70 + ((i * 83) % 130);
+          ctx.fillStyle = color;
+          ctx.fillRect(x, H - height, width, height);
+          ctx.fillRect(x + width / 2 - 2, H - height - 22, 4, 22);
+          ctx.fillStyle = lights[i % lights.length];
+          ctx.globalAlpha = 0.45;
+          for (let wx = x + 9; wx < x + width - 10; wx += 13) {
+            for (let wy = H - height + 12; wy < H - 8; wy += 17) if (Math.random() < 0.55) ctx.fillRect(wx, wy, 6, 8);
+          }
+          ctx.globalAlpha = 1;
+          x += width + 5;
+        }
       },
       galaxy(x, y, size, color, center) {
         const r = fit(size);
