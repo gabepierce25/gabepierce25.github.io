@@ -152,6 +152,58 @@
         display: block;
       }
 
+      #welcome {
+        color: #ffd60a;
+        font-weight: 700;
+      }
+
+      #welcome:empty {
+        display: none;
+      }
+
+      #name-form {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      #name-input {
+        width: 170px;
+        padding: 8px 10px;
+        border: 2px solid #ffb703;
+        border-radius: 6px;
+        background: #1d2a4d;
+        color: #fff;
+        font: inherit;
+        font-weight: 700;
+      }
+
+      #inventory-stats {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 6px 18px;
+        font-size: 15px;
+        color: #c0c0dc;
+      }
+
+      #inventory-stats b {
+        color: #fff;
+      }
+
+      #inventory-cards {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 10px;
+        width: 100%;
+        max-width: 860px;
+      }
+
+      #inventory-cards .skin-card {
+        width: 132px;
+      }
+
       #skin-cards {
         display: grid;
         grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
@@ -303,7 +355,8 @@
       }
 
       #shop,
-      #skin-shop {
+      #skin-shop,
+      #inventory {
         position: absolute;
         inset: 0;
         z-index: 2;
@@ -320,14 +373,17 @@
       }
 
       #shop[hidden],
-      #skin-shop[hidden] {
+      #skin-shop[hidden],
+      #inventory[hidden] {
         display: none;
       }
 
       #shop h2,
       #shop p,
       #skin-shop h2,
-      #skin-shop p {
+      #skin-shop p,
+      #inventory h2,
+      #inventory p {
         margin: 0;
       }
 
@@ -446,17 +502,20 @@
             <button id="restart-btn">Play Again</button>
             <button class="secondary open-shop">Upgrades <span class="coin"></span> <span class="token-count">0</span></button>
             <button class="secondary open-skins">Skins</button>
+            <button class="secondary open-inventory">Inventory</button>
           </div>
         </div>
         <div id="start-overlay">
           <div id="start-ship" role="img" aria-label="Your spaceship"></div>
           <h2>Grayson's Spaceship Adventure</h2>
+          <p id="welcome"></p>
           <p>Dodge or blast the asteroids and monsters. The monsters evolve every level, and a boss waits every 3 levels!</p>
           <p class="how"><b>Fly:</b> arrow keys, WASD, or drag. <b>Shoot:</b> hold Space, or the FIRE button on touch screens. Ammo runs out, so grab the green crates.</p>
           <div class="buttons">
             <button id="start-btn">Start Game</button>
             <button class="secondary open-shop">Upgrades <span class="coin"></span> <span class="token-count">0</span></button>
             <button class="secondary open-skins">Skins</button>
+            <button class="secondary open-inventory">Inventory</button>
           </div>
         </div>
         <div id="shop" hidden>
@@ -471,12 +530,23 @@
           <div id="skin-cards"></div>
           <button id="skins-done">Done</button>
         </div>
+        <div id="inventory" hidden>
+          <h2 id="inventory-title">Your Inventory</h2>
+          <form id="name-form">
+            <label for="name-input">Username:</label>
+            <input id="name-input" type="text" autocomplete="off" spellcheck="false" placeholder="Type a name">
+          </form>
+          <p><span class="coin"></span> <b class="token-count">0</b> tokens</p>
+          <div id="inventory-stats"></div>
+          <div id="inventory-cards"></div>
+          <button id="inventory-done">Done</button>
+        </div>
       </div>
     </div>
 
     <script src="sound.js?v=5"></script>
     <script src="backgrounds.js?v=3"></script>
     <script src="skins.js?v=8"></script>
-    <script src="space.js?v=19"></script>
+    <script src="space.js?v=20"></script>
   </body>
 </html>

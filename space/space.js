@@ -57,6 +57,8 @@ const shop = document.getElementById("shop");
 const shopRows = document.getElementById("shop-rows");
 const skinShop = document.getElementById("skin-shop");
 const skinCards = document.getElementById("skin-cards");
+const inventory = document.getElementById("inventory");
+const nameInput = document.getElementById("name-input");
 const startShip = document.getElementById("start-ship");
 const restartBtn = document.getElementById("restart-btn");
 const startOverlay = document.getElementById("start-overlay");
@@ -1000,9 +1002,9 @@ function gameOver() {
   if (score > best && !testLevel) {
     best = score;
     localStorage.setItem("spaceBest", String(best));
-    overlayTitle.textContent = "New Best Score! 🎉";
+    overlayTitle.textContent = username ? `New Best Score, ${username}! 🎉` : "New Best Score! 🎉";
   } else {
-    overlayTitle.textContent = "Game Over";
+    overlayTitle.textContent = username ? `Nice flying, ${username}!` : "Game Over";
   }
   updateScoreboard();
   const seconds = Math.floor(elapsed);
@@ -1403,6 +1405,11 @@ function drawTokenCount() {
   ctx.textAlign = "left";
   ctx.font = "700 22px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
   ctx.fillText(tokens, 38, 92);
+  if (username) {
+    ctx.font = "700 18px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+    ctx.fillStyle = "#ffd60a";
+    ctx.fillText(username, 14, 120);
+  }
 }
 
 function drawAmmo() {
@@ -1773,53 +1780,93 @@ setInterval(() => {
 
 function showSkins() {
   showTokens();
-  const total = Object.keys(SKINS).length;
-  document.getElementById("skin-count").textContent = `${skins.owned.length} of ${total}`;
-  skinCards.replaceChildren(
-    ...Object.entries(SKINS).map(([id, skin]) => {
-      const have = skins.owned.includes(id);
-      const price = priceOf(skin);
-      shownPrices[id] = price;
-      const wearing = skins.wearing === id;
-      const card = document.createElement("div");
-      card.className = "skin-card";
-      card.classList.toggle("wearing", wearing);
-      card.classList.toggle("legendary", Boolean(skin.legendary));
+  document.getElementById("skin-count").textContent = skinsCollected();
+  skinCards.replaceChildren(...Object.keys(SKINS).map(skinCard));
+  if (!inventory.hidden) showInventory();
+}
 
-      const name = document.createElement("b");
-      name.textContent = skin.name;
-      const button = document.createElement("button");
-      if (wearing) {
-        button.textContent = "Wearing";
-        button.disabled = true;
-      } else if (have) {
-        button.textContent = "Wear";
-        button.setAttribute("aria-label", `Wear the ${skin.name} skin`);
-      } else if (!onSale(skin)) {
-        button.textContent = "Gone";
-        button.disabled = true;
-      } else {
-        const coin = document.createElement("span");
-        coin.className = "coin";
-        button.append(coin, ` ${price.toLocaleString("en-US")}`);
-        button.setAttribute("aria-label", `Buy the ${skin.name} skin for ${price} tokens`);
-        button.disabled = tokens < price;
-      }
-      button.addEventListener("click", () => pickSkin(id));
-      card.append(shipPicture(owned.ship, owned.guns, 84, id), name);
-      if (skin.legendary) {
-        const badge = document.createElement("span");
-        badge.className = "badge";
-        badge.textContent = "★ RAREST ★";
-        const limit = document.createElement("small");
-        limit.textContent = have ? "You have it!" : onSale(skin) ? timeLeft(skin) : "No longer available";
-        card.prepend(badge);
-        card.append(limit);
-      }
-      card.append(button);
-      return card;
+const skinsCollected = () => `${skins.owned.length} of ${Object.keys(SKINS).length}`;
+
+// one skin with its picture and a buy or wear button, for the shop and the inventory
+function skinCard(id) {
+  const skin = SKINS[id];
+  const have = skins.owned.includes(id);
+  const price = priceOf(skin);
+  shownPrices[id] = price;
+  const wearing = skins.wearing === id;
+  const card = document.createElement("div");
+  card.className = "skin-card";
+  card.classList.toggle("wearing", wearing);
+  card.classList.toggle("legendary", Boolean(skin.legendary));
+
+  const name = document.createElement("b");
+  name.textContent = skin.name;
+  const button = document.createElement("button");
+  if (wearing) {
+    button.textContent = "Wearing";
+    button.disabled = true;
+  } else if (have) {
+    button.textContent = "Wear";
+    button.setAttribute("aria-label", `Wear the ${skin.name} skin`);
+  } else if (!onSale(skin)) {
+    button.textContent = "Gone";
+    button.disabled = true;
+  } else {
+    const coin = document.createElement("span");
+    coin.className = "coin";
+    button.append(coin, ` ${price.toLocaleString("en-US")}`);
+    button.setAttribute("aria-label", `Buy the ${skin.name} skin for ${price} tokens`);
+    button.disabled = tokens < price;
+  }
+  button.addEventListener("click", () => pickSkin(id));
+  card.append(shipPicture(owned.ship, owned.guns, 84, id), name);
+  if (skin.legendary) {
+    const badge = document.createElement("span");
+    badge.className = "badge";
+    badge.textContent = "★ RAREST ★";
+    const limit = document.createElement("small");
+    limit.textContent = have ? "You have it!" : onSale(skin) ? timeLeft(skin) : "No longer available";
+    card.prepend(badge);
+    card.append(limit);
+  }
+  card.append(button);
+  return card;
+}
+
+// ---------- inventory ----------
+
+// the name stays on this device, like the rest of the save
+const NAME_LENGTH = 14;
+const cleanName = (name) => name.replace(/\s+/g, " ").trim().slice(0, NAME_LENGTH);
+let username = cleanName(localStorage.getItem("spaceName") || "");
+
+function showName() {
+  document.getElementById("welcome").textContent = username ? `Welcome, ${username}!` : "";
+  document.getElementById("inventory-title").textContent = username ? `${username}'s Inventory` : "Your Inventory";
+}
+
+function showInventory() {
+  showTokens();
+  showName();
+  const stats = {
+    Ship: `Level ${owned.ship + 1} of ${SHIPS.length}`,
+    Guns: `${owned.guns} of ${UPGRADES.guns.costs.length}`,
+    "Ammo crates": `${owned.ammo} of ${UPGRADES.ammo.costs.length}`,
+    Skins: skinsCollected(),
+    "Best score": best,
+  };
+  document.getElementById("inventory-stats").replaceChildren(
+    ...Object.entries(stats).map(([label, value]) => {
+      const item = document.createElement("span");
+      const strong = document.createElement("b");
+      strong.textContent = value;
+      item.append(`${label}: `, strong);
+      return item;
     })
   );
+  // in shop order, only what you own
+  const mine = Object.keys(SKINS).filter((id) => skins.owned.includes(id));
+  document.getElementById("inventory-cards").replaceChildren(...mine.map(skinCard));
 }
 
 // limited skins can't be bought once their time is up
@@ -1876,7 +1923,7 @@ const keyDir = (e) => KEYS[e.key.length === 1 ? e.key.toLowerCase() : e.key];
 window.addEventListener("keydown", (e) => {
   // Enter plays again. The button isn't focused for you, because a player still
   // hammering Space when the game ends would restart it by accident.
-  if (e.key === "Enter" && !e.repeat && overlay.classList.contains("show") && shop.hidden && skinShop.hidden && e.target === document.body) {
+  if (e.key === "Enter" && !e.repeat && overlay.classList.contains("show") && shop.hidden && skinShop.hidden && inventory.hidden && e.target === document.body) {
     init();
     return;
   }
@@ -1941,6 +1988,29 @@ for (const button of document.querySelectorAll(".open-skins")) {
     skinShop.scrollTop = 0;
   });
 }
+for (const button of document.querySelectorAll(".open-inventory")) {
+  button.addEventListener("click", () => {
+    nameInput.value = username;
+    inventory.hidden = false;
+    inventory.scrollTop = 0;
+    showInventory();
+  });
+}
+nameInput.maxLength = NAME_LENGTH;
+nameInput.addEventListener("input", () => {
+  username = cleanName(nameInput.value);
+  localStorage.setItem("spaceName", username);
+  showName();
+});
+document.getElementById("name-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  nameInput.blur();
+});
+document.getElementById("inventory-done").addEventListener("click", () => {
+  inventory.hidden = true;
+  draw();
+});
+showName();
 document.getElementById("shop-done").addEventListener("click", () => {
   shop.hidden = true;
 });
