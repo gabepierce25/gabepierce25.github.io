@@ -109,6 +109,13 @@ const sound = (() => {
       tone("triangle", hz(72), hz(72), t, 0.08, 0.3);
       tone("triangle", hz(79), hz(84), t + 0.07, 0.16, 0.3);
     },
+    token: (t) => {
+      tone("square", hz(83), hz(83), t, 0.07, 0.1);
+      tone("square", hz(88), hz(88), t + 0.06, 0.2, 0.1);
+    },
+    buy: (t) => {
+      [72, 76, 79, 84].forEach((n, i) => tone("triangle", hz(n), hz(n), t + i * 0.06, 0.2, 0.35));
+    },
     hit: (t) => {
       hiss("lowpass", 1400, t, 0.5, 0.8);
       tone("square", 220, 40, t, 0.45, 0.3);

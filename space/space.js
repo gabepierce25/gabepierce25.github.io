@@ -33,6 +33,8 @@ const BEAM_WIDTH = 26;
 const testLevel = Number(new URLSearchParams(location.search).get("level")) || 0;
 const START_LEVEL = testLevel ? Math.min(50, Math.max(1, Math.floor(testLevel))) : 1;
 const SHOT_R = 7;
+const TOKEN_CHANCE = 0.3; // that a shot asteroid drops a token (monsters always do)
+const BOSS_TOKENS = 10;
 const START_AMMO = 20;
 const MAX_AMMO = 30;
 const CRATE_AMMO = 15;
@@ -47,6 +49,8 @@ const overlayTitle = document.getElementById("overlay-title");
 const overlayMsg = document.getElementById("overlay-msg");
 const muteBtn = document.getElementById("mute-btn");
 const fireBtn = document.getElementById("fire-btn");
+const shop = document.getElementById("shop");
+const shopRows = document.getElementById("shop-rows");
 const restartBtn = document.getElementById("restart-btn");
 const startOverlay = document.getElementById("start-overlay");
 const startBtn = document.getElementById("start-btn");
@@ -127,8 +131,38 @@ const MONSTERS = {
   },
 };
 
+// Bought with tokens, kept between games. `next` says what each step adds.
+const UPGRADE_COSTS = [10, 25, 50];
+const UPGRADES = {
+  ammo: {
+    name: "Ammo crates",
+    next: Array(3).fill("+5 ammo per crate, and carry 10 more"),
+  },
+  ship: {
+    name: "Spaceship",
+    next: Array(3).fill("+1 heart, and fly 10% faster"),
+  },
+  guns: {
+    name: "Guns",
+    next: ["Double lasers", "Triple lasers", "Power lasers: double damage"],
+  },
+};
+const WING_COLORS = ["#e63946", "#f77f00", "#9d4edd", "#f8f9fa"];
+
+let tokens = Math.max(0, Math.floor(Number(localStorage.getItem("spaceTokens")) || 0));
+const owned = { ammo: 0, ship: 0, guns: 0 };
+try {
+  const saved = JSON.parse(localStorage.getItem("spaceUpgrades")) || {};
+  for (const id in owned) owned[id] = clamp(Math.floor(Number(saved[id]) || 0), 0, 3);
+} catch {
+  // unreadable save: start without upgrades
+}
+
+const maxLives = () => START_LIVES + owned.ship;
+const maxAmmo = () => MAX_AMMO + owned.ammo * 10;
+
 const held = new Set();
-let ship, asteroids, monsters, shots, lasers, crates, sparks;
+let ship, asteroids, monsters, shots, lasers, crates, coins, sparks, tokensFound;
 let score, lives, elapsed, asteroidTimer, monsterTimer, lastFrame;
 let level, levelTime, bannerTime, bannerText, newKinds, ammo, reload, crateTimer, boss;
 let best = Number(localStorage.getItem("spaceBest") || 0);
@@ -158,13 +192,15 @@ function init() {
   shots = [];
   lasers = [];
   crates = [];
-  ammo = START_AMMO;
+  coins = [];
+  tokensFound = 0;
+  ammo = START_AMMO + owned.ammo * 5;
   reload = 0;
   crateTimer = 3;
   sparks = [];
   held.clear();
   score = 0;
-  lives = START_LIVES;
+  lives = maxLives();
   elapsed = 0;
   asteroidTimer = 0.6;
   monsterTimer = 4;
@@ -183,8 +219,8 @@ function init() {
 function updateScoreboard() {
   scoreEl.textContent = score;
   bestEl.textContent = best;
-  livesEl.textContent = "❤️".repeat(lives) + "🖤".repeat(START_LIVES - lives);
-  livesEl.setAttribute("aria-label", `${lives} of ${START_LIVES} lives left`);
+  livesEl.textContent = "❤️".repeat(lives) + "🖤".repeat(maxLives() - lives);
+  livesEl.setAttribute("aria-label", `${lives} of ${maxLives()} lives left`);
 }
 
 function addScore(points) {
@@ -338,8 +374,8 @@ function updateBoss(dt) {
   }
 }
 
-function damageBoss(x, y) {
-  boss.health -= 1;
+function damageBoss(x, y, power) {
+  boss.health -= power;
   boss.flash = 0.08;
   burst(x, y, "#fff");
   sound.play("crack");
@@ -352,9 +388,10 @@ function damageBoss(x, y) {
     );
   }
   addCrate(boss.x, boss.y);
+  dropTokens(boss.x, boss.y, BOSS_TOKENS);
   boss = null;
   shots = [];
-  lives = Math.min(START_LIVES, lives + 1); // one heart back for winning
+  lives = Math.min(maxLives(), lives + 1); // one heart back for winning
   sound.play("boom");
   addScore(100);
   levelUp();
@@ -394,12 +431,35 @@ function fire() {
     return;
   }
   ammo -= 1;
-  lasers.push({ x: ship.x, y: ship.y - 40, r: 6, vx: 0, vy: -800 });
+  // one ammo fires every barrel at once
+  const barrels = [[0], [-11, 11], [-18, 0, 18]][Math.min(2, owned.guns)];
+  const power = owned.guns === 3 ? 2 : 1;
+  for (const side of barrels) {
+    const vx = barrels.length === 3 ? side * 4 : 0;
+    lasers.push({ x: ship.x + side, y: ship.y - 40 + Math.abs(side), r: 6, vx, vy: -800, power });
+  }
   sound.play("laser");
 }
 
 function addCrate(x, y) {
   crates.push({ x: clamp(x, 40, W - 40), y, r: 20, vx: 0, vy: 165 });
+}
+
+function dropTokens(x, y, count) {
+  for (let i = 0; i < count; i++) {
+    const spread = count > 1 ? 90 : 0;
+    coins.push({
+      x: clamp(x + rand(-spread, spread), 24, W - 24),
+      y: y + rand(-spread, spread) * 0.6,
+      r: 13,
+      vx: 0,
+      vy: rand(140, 180),
+    });
+  }
+}
+
+function saveTokens() {
+  localStorage.setItem("spaceTokens", String(tokens));
 }
 
 // big asteroids split in two, small ones are gone
@@ -408,6 +468,7 @@ function breakAsteroid(a) {
   burst(a.x, a.y, "#c9b8a8");
   sound.play("crack");
   addScore(2);
+  if (Math.random() < TOKEN_CHANCE) dropTokens(a.x, a.y, 1);
   if (a.r < 28) return;
   for (const side of [-1, 1]) {
     addAsteroid(a.x + side * a.r * 0.5, a.y, a.r * 0.58, side * rand(70, 120), a.vy * 0.9);
@@ -419,8 +480,8 @@ function monsterHealth(m) {
   return 1 + monsterForm() + (m.kind === "dragon" ? 1 : 0);
 }
 
-function damageMonster(m) {
-  m.damage += 1;
+function damageMonster(m, power) {
+  m.damage += power;
   burst(m.x, m.y, MONSTERS[m.kind].colors[monsterForm() - 1]);
   if (m.damage < monsterHealth(m)) {
     sound.play("crack");
@@ -431,6 +492,7 @@ function damageMonster(m) {
   sound.play("boom");
   addScore(10);
   addCrate(m.x, m.y);
+  dropTokens(clamp(m.x + 45, 24, W - 24), m.y, 1);
 }
 
 function spawnMonster() {
@@ -533,7 +595,8 @@ function update(dt) {
     dx *= Math.SQRT1_2;
     dy *= Math.SQRT1_2;
   }
-  placeShip(ship.x + dx * SHIP_SPEED * dt, ship.y + dy * SHIP_SPEED * dt);
+  const speed = SHIP_SPEED * (1 + owned.ship * 0.1);
+  placeShip(ship.x + dx * speed * dt, ship.y + dy * speed * dt);
   ship.safe = Math.max(0, ship.safe - dt);
   reload = Math.max(0, reload - dt);
   if (held.has("fire") && reload === 0) fire();
@@ -602,9 +665,9 @@ function update(dt) {
     const m = monsters.find((t) => touching(t, laser));
     const hitBoss = !m && boss && touching(boss, laser);
     const a = !m && !hitBoss && asteroids.find((t) => touching(t, laser));
-    if (m) damageMonster(m);
+    if (m) damageMonster(m, laser.power);
     if (a) breakAsteroid(a);
-    if (hitBoss) damageBoss(laser.x, laser.y);
+    if (hitBoss) damageBoss(laser.x, laser.y, laser.power);
     laser.used = Boolean(m || hitBoss || a);
   }
   lasers = lasers.filter((l) => !l.used && l.y > -20);
@@ -615,11 +678,23 @@ function update(dt) {
     // easier to grab than a hit is to take
     c.taken = Math.hypot(c.x - ship.x, c.y - ship.y) < c.r + 38;
     if (c.taken) {
-      ammo = Math.min(MAX_AMMO, ammo + CRATE_AMMO);
+      ammo = Math.min(maxAmmo(), ammo + CRATE_AMMO + owned.ammo * 5);
       sound.play("pickup");
     }
   }
   crates = crates.filter((c) => !c.taken && c.y < H + 30);
+
+  for (const c of coins) {
+    move(c, dt);
+    c.taken = Math.hypot(c.x - ship.x, c.y - ship.y) < c.r + 38;
+    if (c.taken) {
+      tokens += 1;
+      tokensFound += 1;
+      saveTokens();
+      sound.play("token");
+    }
+  }
+  coins = coins.filter((c) => !c.taken && c.y < H + 20);
 
   // hits: whatever struck the ship is used up
   if (ship.safe === 0 && boss && boss.mode === "beam" && beamHitsShip(boss)) {
@@ -660,7 +735,8 @@ function gameOver() {
   }
   updateScoreboard();
   const seconds = Math.floor(elapsed);
-  overlayMsg.textContent = `You reached level ${level}, scored ${score}, and survived ${seconds} second${seconds === 1 ? "" : "s"}.`;
+  overlayMsg.textContent = `You reached level ${level}, scored ${score}, and survived ${seconds} second${seconds === 1 ? "" : "s"}. You found ${tokensFound} token${tokensFound === 1 ? "" : "s"}.`;
+  showTokens();
   overlay.classList.add("show");
 }
 
@@ -964,7 +1040,7 @@ function drawBossHealth(b) {
 }
 
 function drawLaser(l) {
-  ctx.fillStyle = "rgba(255, 214, 10, 0.35)";
+  ctx.fillStyle = l.power > 1 ? "rgba(255, 77, 109, 0.6)" : "rgba(255, 214, 10, 0.35)";
   ctx.fillRect(l.x - 5, l.y - 16, 10, 32);
   ctx.fillStyle = "#fffbe0";
   ctx.fillRect(l.x - 2, l.y - 14, 4, 28);
@@ -994,6 +1070,29 @@ function drawCrate(c) {
   ctx.fill();
   ctx.stroke();
   drawBolt(c.x, c.y, 13, "#ffd60a");
+}
+
+function drawCoin(x, y, r, turn) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(turn, 1);
+  dot(0, 0, r, "#e09f00");
+  dot(0, 0, r * 0.78, "#ffd60a");
+  const star = Array.from({ length: 10 }, (_, i) => {
+    const angle = (i / 10) * Math.PI * 2 - Math.PI / 2;
+    const dist = r * (i % 2 ? 0.24 : 0.56);
+    return [Math.cos(angle) * dist, Math.sin(angle) * dist];
+  });
+  shape("#b36b00", ...star);
+  ctx.restore();
+}
+
+function drawTokenCount() {
+  drawCoin(22, 84, 10, 1);
+  ctx.fillStyle = "#fff";
+  ctx.textAlign = "left";
+  ctx.font = "700 22px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+  ctx.fillText(tokens, 38, 92);
 }
 
 function drawAmmo() {
@@ -1041,7 +1140,7 @@ function drawShip() {
   ctx.fill();
 
   // wings
-  ctx.fillStyle = "#e63946";
+  ctx.fillStyle = WING_COLORS[owned.ship];
   ctx.beginPath();
   ctx.moveTo(-16, 2);
   ctx.lineTo(-32, 28);
@@ -1050,6 +1149,13 @@ function drawShip() {
   ctx.lineTo(32, 28);
   ctx.lineTo(12, 24);
   ctx.fill();
+
+  // extra gun barrels
+  if (owned.guns > 0) {
+    ctx.fillStyle = owned.guns === 3 ? "#ff4d6d" : "#adb5bd";
+    ctx.fillRect(-25, -10, 6, 28);
+    ctx.fillRect(19, -10, 6, 28);
+  }
 
   // body
   ctx.fillStyle = "#ffd60a";
@@ -1104,6 +1210,7 @@ function draw() {
     drawBeams(boss);
   }
   crates.forEach(drawCrate);
+  for (const c of coins) drawCoin(c.x, c.y, c.r, 0.35 + 0.65 * Math.abs(Math.cos(elapsed * 4 + c.x)));
   lasers.forEach(drawLaser);
   shots.forEach(drawShot);
   if (lives > 0) drawShip();
@@ -1116,6 +1223,63 @@ function draw() {
   if (boss) drawBossHealth(boss);
   drawLevel();
   drawAmmo();
+  drawTokenCount();
+}
+
+// ---------- upgrade shop ----------
+
+function showTokens() {
+  for (const el of document.querySelectorAll(".token-count")) el.textContent = tokens;
+}
+
+function showShop() {
+  showTokens();
+  shopRows.replaceChildren(
+    ...Object.entries(UPGRADES).map(([id, upgrade]) => {
+      const have = owned[id];
+      const cost = UPGRADE_COSTS[have];
+      const row = document.createElement("div");
+      row.className = "shop-row";
+
+      const text = document.createElement("div");
+      const name = document.createElement("b");
+      name.textContent = `${upgrade.name} `;
+      const stars = document.createElement("span");
+      stars.className = "stars";
+      stars.textContent = "★".repeat(have) + "☆".repeat(UPGRADE_COSTS.length - have);
+      stars.setAttribute("aria-label", `${have} of ${UPGRADE_COSTS.length} bought`);
+      stars.setAttribute("role", "img");
+      const next = document.createElement("small");
+      next.textContent = upgrade.next[have] || "Fully upgraded!";
+      text.append(name, stars, next);
+
+      const buy = document.createElement("button");
+      if (cost === undefined) {
+        buy.textContent = "Max";
+        buy.disabled = true;
+      } else {
+        const coin = document.createElement("span");
+        coin.className = "coin";
+        buy.append(coin, ` ${cost}`);
+        buy.setAttribute("aria-label", `Buy ${upgrade.name} upgrade for ${cost} tokens`);
+        buy.disabled = tokens < cost;
+        buy.addEventListener("click", () => buyUpgrade(id));
+      }
+      row.append(text, buy);
+      return row;
+    })
+  );
+}
+
+function buyUpgrade(id) {
+  const cost = UPGRADE_COSTS[owned[id]];
+  if (cost === undefined || tokens < cost) return;
+  tokens -= cost;
+  owned[id] += 1;
+  saveTokens();
+  localStorage.setItem("spaceUpgrades", JSON.stringify(owned));
+  sound.play("buy");
+  showShop();
 }
 
 // ---------- controls ----------
@@ -1125,7 +1289,7 @@ const keyDir = (e) => KEYS[e.key.length === 1 ? e.key.toLowerCase() : e.key];
 window.addEventListener("keydown", (e) => {
   // Enter plays again. The button isn't focused for you, because a player still
   // hammering Space when the game ends would restart it by accident.
-  if (e.key === "Enter" && !e.repeat && overlay.classList.contains("show") && e.target === document.body) {
+  if (e.key === "Enter" && !e.repeat && overlay.classList.contains("show") && shop.hidden && e.target === document.body) {
     init();
     return;
   }
@@ -1176,6 +1340,17 @@ fireBtn.addEventListener("pointerdown", (e) => {
 });
 fireBtn.addEventListener("lostpointercapture", () => held.delete("fire"));
 fireBtn.addEventListener("contextmenu", (e) => e.preventDefault());
+
+for (const button of document.querySelectorAll(".open-shop")) {
+  button.addEventListener("click", () => {
+    showShop();
+    shop.hidden = false;
+  });
+}
+document.getElementById("shop-done").addEventListener("click", () => {
+  shop.hidden = true;
+});
+showTokens();
 
 restartBtn.addEventListener("click", init);
 startBtn.addEventListener("click", () => {
