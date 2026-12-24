@@ -102,5 +102,35 @@ const PILOTS = (() => {
         }
       },
     },
+    disgusted: {
+      name: "Disgusted",
+      draw(g) {
+        // green in the face
+        dot(g, 0, 0, 9.5, "#a7c957");
+        // eyes squeezed shut
+        g.strokeStyle = INK;
+        g.lineWidth = 1.7;
+        g.lineCap = "round";
+        g.lineJoin = "round";
+        for (const side of [-1, 1]) {
+          g.beginPath();
+          g.moveTo(side * 5.6, -4);
+          g.lineTo(side * 2, -2.2);
+          g.lineTo(side * 5.6, -0.8);
+          g.stroke();
+        }
+        // wobbly mouth with the tongue out: bleh!
+        g.fillStyle = "#ff4d6d";
+        g.beginPath();
+        g.roundRect(-0.2, 3.6, 4, 4.6, 1.9);
+        g.fill();
+        g.beginPath();
+        g.moveTo(-5, 4.6);
+        g.quadraticCurveTo(-3.2, 2.2, -1.4, 3.8);
+        g.quadraticCurveTo(0.6, 5.4, 2.4, 3.6);
+        g.quadraticCurveTo(3.8, 2.4, 5.2, 4.4);
+        g.stroke();
+      },
+    },
   };
 })();
