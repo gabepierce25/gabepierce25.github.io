@@ -194,6 +194,7 @@
       /* always in reach, even when the list scrolls */
       #shop-done,
       #skins-done,
+      #pilots-done,
       #inventory-done {
         position: sticky;
         top: 0;
@@ -207,6 +208,7 @@
       /* room for the Done button in the corner */
       #shop h2,
       #skin-shop h2,
+      #pilot-shop h2,
       #inventory h2 {
         max-width: calc(100% - 170px);
         overflow-wrap: anywhere;
@@ -254,6 +256,7 @@
         border-color: #ffd60a;
       }
 
+      #pilot-cards,
       #inventory-cards {
         display: flex;
         flex-wrap: wrap;
@@ -265,6 +268,15 @@
 
       #inventory-cards .skin-card {
         width: 132px;
+      }
+
+      #pilot-cards .skin-card {
+        width: 132px;
+      }
+
+      #pilot-cards canvas {
+        width: 84px;
+        height: 84px;
       }
 
       #skin-cards {
@@ -419,6 +431,7 @@
 
       #shop,
       #skin-shop,
+      #pilot-shop,
       #inventory {
         position: absolute;
         inset: 0;
@@ -437,6 +450,7 @@
 
       #shop[hidden],
       #skin-shop[hidden],
+      #pilot-shop[hidden],
       #inventory[hidden] {
         display: none;
       }
@@ -445,6 +459,8 @@
       #shop p,
       #skin-shop h2,
       #skin-shop p,
+      #pilot-shop h2,
+      #pilot-shop p,
       #inventory h2,
       #inventory p {
         margin: 0;
@@ -565,6 +581,7 @@
             <button id="restart-btn">Play Again</button>
             <button class="secondary open-shop">Upgrades <span class="coin"></span> <span class="token-count">0</span></button>
             <button class="secondary open-skins">Skins</button>
+            <button class="secondary open-pilots">Pilots</button>
             <button class="secondary open-inventory">Inventory</button>
           </div>
         </div>
@@ -578,6 +595,7 @@
             <button id="start-btn">Start Game</button>
             <button class="secondary open-shop">Upgrades <span class="coin"></span> <span class="token-count">0</span></button>
             <button class="secondary open-skins">Skins</button>
+            <button class="secondary open-pilots">Pilots</button>
             <button class="secondary open-inventory">Inventory</button>
           </div>
         </div>
@@ -592,6 +610,12 @@
           <p>You have <span class="coin"></span> <b class="token-count">0</b> tokens. Skins collected: <b id="skin-count"></b></p>
           <div id="skin-cards"></div>
           <button id="skins-done">Done</button>
+        </div>
+        <div id="pilot-shop" hidden>
+          <h2>Pilots</h2>
+          <p>You have <span class="coin"></span> <b class="token-count">0</b> tokens. Pilots collected: <b id="pilot-count"></b></p>
+          <div id="pilot-cards"></div>
+          <button id="pilots-done">Done</button>
         </div>
         <div id="inventory" hidden>
           <h2 id="inventory-title">Your Inventory</h2>
@@ -613,7 +637,7 @@
     <script src="sound.js?v=5"></script>
     <script src="backgrounds.js?v=3"></script>
     <script src="skins.js?v=8"></script>
-    <script src="pilots.js?v=2"></script>
-    <script src="space.js?v=21"></script>
+    <script src="pilots.js?v=3"></script>
+    <script src="space.js?v=22"></script>
   </body>
 </html>

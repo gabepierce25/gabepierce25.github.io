@@ -1,5 +1,6 @@
 // The pilots who can fly the ship. Each `draw` adds a face to a yellow head of
-// radius 9.5 centered on 0, 0.
+// radius 9.5 centered on 0, 0, and may reach out to 13. Pilots with a `cost` are
+// sold in the pilot shop; the rest are free.
 const PILOTS = (() => {
   const INK = "#1a1a2e";
   const dot = (g, x, y, r, color = INK) => {
@@ -15,6 +16,33 @@ const PILOTS = (() => {
     g.lineCap = "round";
     g.beginPath();
     g.arc(x, y, r, Math.PI * from, Math.PI * to);
+    g.stroke();
+  };
+  const poly = (g, color, ...points) => {
+    g.fillStyle = color;
+    g.beginPath();
+    for (const [x, y] of points) g.lineTo(x, y);
+    g.closePath();
+    g.fill();
+  };
+  const box = (g, color, x, y, w, h, r) => {
+    g.fillStyle = color;
+    g.beginPath();
+    g.roundRect(x, y, w, h, r);
+    g.fill();
+  };
+  const oval = (g, color, x, y, rx, ry, turn = 0) => {
+    g.fillStyle = color;
+    g.beginPath();
+    g.ellipse(x, y, rx, ry, turn, 0, Math.PI * 2);
+    g.fill();
+  };
+  const line = (g, color, width, ...points) => {
+    g.strokeStyle = color;
+    g.lineWidth = width;
+    g.lineCap = "round";
+    g.beginPath();
+    for (const [x, y] of points) g.lineTo(x, y);
     g.stroke();
   };
   const eyes = (g) => {
@@ -130,6 +158,158 @@ const PILOTS = (() => {
         g.quadraticCurveTo(0.6, 5.4, 2.4, 3.6);
         g.quadraticCurveTo(3.8, 2.4, 5.2, 4.4);
         g.stroke();
+      },
+    },
+
+    // ---------- from the pilot shop ----------
+    robot: {
+      name: "Robot",
+      cost: 10,
+      draw(g) {
+        dot(g, 0, 0, 9.6, "#fff");
+        line(g, "#6c757d", 1.4, [0, -8], [0, -11]);
+        dot(g, 0, -11.2, 1.6, "#ff4d6d");
+        box(g, "#adb5bd", -8.5, -8, 17, 16, 3);
+        box(g, INK, -6.5, -5, 13, 5.6, 2);
+        dot(g, -3.2, -2.2, 1.7, "#00e5ff");
+        dot(g, 3.2, -2.2, 1.7, "#00e5ff");
+        box(g, INK, -4.5, 3, 9, 2.8, 1);
+        for (const x of [-2, 0.2, 2.4]) box(g, "#adb5bd", x - 0.4, 3, 0.8, 2.8, 0);
+      },
+    },
+    cat: {
+      name: "Cat",
+      cost: 20,
+      draw(g) {
+        for (const side of [-1, 1]) {
+          poly(g, "#fb8500", [side * 9, -2], [side * 9.2, -12], [side * 1.5, -8]);
+          poly(g, "#ffafcc", [side * 7.8, -5], [side * 7.8, -9.6], [side * 4, -7.6]);
+        }
+        dot(g, 0, 0, 9.5, "#fb8500");
+        line(g, "#bc5000", 1.3, [0, -9], [0, -6]);
+        line(g, "#bc5000", 1.3, [-2.6, -8.6], [-2.2, -6.2]);
+        line(g, "#bc5000", 1.3, [2.6, -8.6], [2.2, -6.2]);
+        oval(g, "#d8f3dc", -3.7, -1.5, 2.2, 2.5);
+        oval(g, "#d8f3dc", 3.7, -1.5, 2.2, 2.5);
+        oval(g, INK, -3.7, -1.5, 0.8, 2.2);
+        oval(g, INK, 3.7, -1.5, 0.8, 2.2);
+        poly(g, "#ff4d6d", [-1.4, 2], [1.4, 2], [0, 3.6]);
+        curve(g, -1.7, 3.8, 1.7, 0.05, 0.9);
+        curve(g, 1.7, 3.8, 1.7, 0.1, 0.95);
+        for (const side of [-1, 1]) {
+          line(g, "#fff", 0.8, [side * 4.6, 3], [side * 10.5, 2]);
+          line(g, "#fff", 0.8, [side * 4.6, 4.4], [side * 10.2, 5.4]);
+        }
+      },
+    },
+    alien: {
+      name: "Alien",
+      cost: 25,
+      draw(g) {
+        dot(g, 0, 0, 9.6, "#fff");
+        for (const side of [-1, 1]) {
+          line(g, "#38b000", 1.4, [side * 3, -8], [side * 5.5, -11]);
+          dot(g, side * 5.7, -11.2, 1.5, "#ccff33");
+        }
+        g.fillStyle = "#70e000";
+        g.beginPath();
+        g.moveTo(0, 10);
+        g.bezierCurveTo(-7, 7, -11, -1, -8.6, -5.5);
+        g.bezierCurveTo(-6, -10.5, 6, -10.5, 8.6, -5.5);
+        g.bezierCurveTo(11, -1, 7, 7, 0, 10);
+        g.fill();
+        for (const side of [-1, 1]) {
+          oval(g, INK, side * 4, -1.2, 2.5, 4, side * 0.5);
+          dot(g, side * 3.4, -2.8, 0.9, "#fff");
+        }
+        curve(g, 0, 4, 2.2, 0.15, 0.85);
+      },
+    },
+    pirate: {
+      name: "Pirate",
+      cost: 30,
+      draw(g) {
+        // bandana with a knot
+        poly(g, "#d00000", [8, -5], [12.5, -7.5], [11.5, -2.5]);
+        g.fillStyle = "#d00000";
+        g.beginPath();
+        g.arc(0, 0, 9.8, Math.PI * 1.1, Math.PI * 1.9);
+        g.closePath();
+        g.fill();
+        for (const x of [-4.5, 0, 4.5]) dot(g, x, -5.6 - (x === 0 ? 1.4 : 0), 0.9, "#fff");
+        // eye patch
+        line(g, INK, 1.2, [-9, -2.8], [8.6, 0.6]);
+        oval(g, INK, 3.7, -0.6, 2.7, 2.5);
+        dot(g, -3.6, -0.6, 1.6);
+        curve(g, 0.5, 1.6, 4.4, 0.1, 0.75);
+        // gold tooth and stubble
+        box(g, "#ffb703", 1.2, 5, 1.7, 1.8, 0.4);
+        for (const x of [-4, -2, 0, 2, 4]) dot(g, x, 8 - Math.abs(x) * 0.15, 0.4, "#7a4600");
+      },
+    },
+    ninja: {
+      name: "Ninja",
+      cost: 45,
+      draw(g) {
+        // headband tails flying behind
+        line(g, "#d00000", 2, [8, -5], [12, -8]);
+        line(g, "#d00000", 2, [8, -5], [12.4, -4]);
+        dot(g, 0, 0, 9.6, "#212529");
+        box(g, "#ffd166", -7.4, -3.4, 14.8, 5.2, 2.4);
+        g.fillStyle = "#d00000";
+        g.beginPath();
+        g.arc(0, 0, 9.6, Math.PI * 1.13, Math.PI * 1.87);
+        g.arc(0, 2.6, 9.6, Math.PI * 1.8, Math.PI * 1.2, true);
+        g.fill();
+        for (const side of [-1, 1]) {
+          dot(g, side * 3.5, -0.6, 1.5);
+          line(g, INK, 1.4, [side * 1.4, -1.8], [side * 5.8, -3.2]);
+        }
+      },
+    },
+    king: {
+      name: "King",
+      cost: 100,
+      draw(g) {
+        // beard
+        g.fillStyle = "#f8f9fa";
+        g.beginPath();
+        g.arc(0, 0, 9.6, Math.PI * 0.02, Math.PI * 0.98);
+        g.quadraticCurveTo(0, 4, 9.6, 0.6);
+        g.fill();
+        dot(g, -3.5, -1, 1.5);
+        dot(g, 3.5, -1, 1.5);
+        oval(g, "#dee2e6", -2.3, 3.1, 3, 1.4, -0.3);
+        oval(g, "#dee2e6", 2.3, 3.1, 3, 1.4, 0.3);
+        curve(g, 0, 4, 2.4, 0.15, 0.85);
+        // crown with jewels
+        poly(g, "#ffc300", [-8.4, -4.4], [-9.4, -11.6], [-4.4, -8.4], [0, -13], [4.4, -8.4], [9.4, -11.6], [8.4, -4.4]);
+        box(g, "#e09f00", -8.5, -5.6, 17, 2, 0.6);
+        dot(g, 0, -7.6, 1.4, "#d00000");
+        dot(g, -5, -7, 1, "#3a86ff");
+        dot(g, 5, -7, 1, "#38b000");
+      },
+    },
+    dragon: {
+      name: "Dragon",
+      cost: 200,
+      draw(g) {
+        for (const side of [-1, 1]) {
+          poly(g, "#ffe8b0", [side * 3.5, -7.5], [side * 7.6, -12.6], [side * 8, -4.5]);
+          poly(g, "#9d0208", [side * 8, -2], [side * 12.6, -3.6], [side * 9.4, 3.4]);
+        }
+        dot(g, 0, 0, 9.5, "#d00000");
+        for (const y of [-8.6, -5.8]) poly(g, "#ffb703", [-1.6, y + 2.2], [0, y - 0.8], [1.6, y + 2.2]);
+        for (const side of [-1, 1]) {
+          oval(g, "#ffe94e", side * 4, -1.8, 2.5, 2, side * -0.35);
+          oval(g, INK, side * 4, -1.8, 0.7, 1.9);
+          line(g, INK, 1.5, [side * 1.4, -3.4], [side * 6.6, -5.2]);
+        }
+        oval(g, "#ef3b3b", 0, 4.4, 6, 4);
+        dot(g, -2, 2.8, 0.8);
+        dot(g, 2, 2.8, 0.8);
+        line(g, INK, 1.3, [-4.4, 5.4], [4.4, 5.4]);
+        for (const x of [-3, 0, 3]) poly(g, "#fff", [x - 1.1, 5.5], [x + 1.1, 5.5], [x, 7.6]);
       },
     },
   };

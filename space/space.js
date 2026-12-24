@@ -57,6 +57,7 @@ const shop = document.getElementById("shop");
 const shopRows = document.getElementById("shop-rows");
 const skinShop = document.getElementById("skin-shop");
 const skinCards = document.getElementById("skin-cards");
+const pilotShop = document.getElementById("pilot-shop");
 const inventory = document.getElementById("inventory");
 const nameInput = document.getElementById("name-input");
 const startShip = document.getElementById("start-ship");
@@ -214,7 +215,14 @@ try {
 
 // until one is picked, upgraded ships get the cool pilot
 let pilot = localStorage.getItem("spacePilot");
-if (!Object.hasOwn(PILOTS, pilot || "")) pilot = null;
+let boughtPilots = [];
+try {
+  boughtPilots = (JSON.parse(localStorage.getItem("spacePilots")) || []).filter((id) => Object.hasOwn(PILOTS, id));
+} catch {
+  // unreadable save: just the free pilots
+}
+const hasPilot = (id) => Object.hasOwn(PILOTS, id) && (!PILOTS[id].cost || boughtPilots.includes(id));
+if (!hasPilot(pilot || "")) pilot = null;
 function pilotFor(version) {
   return pilot || (version > 0 ? "cool" : "smiley");
 }
@@ -1832,25 +1840,85 @@ function pilotButton(id) {
   button.type = "button";
   button.className = chosen ? "pilot chosen" : "pilot";
   button.setAttribute("aria-pressed", String(chosen));
+  button.append(pilotPicture(id), PILOTS[id].name);
+  button.addEventListener("click", () => {
+    choosePilot(id);
+    showInventory();
+    document.querySelector(".pilot.chosen").focus();
+  });
+  return button;
+}
+
+function choosePilot(id) {
+  pilot = id;
+  localStorage.setItem("spacePilot", id);
+}
+
+function pilotPicture(id) {
   const face = document.createElement("canvas");
   face.width = 120;
   face.height = 120;
   const g = face.getContext("2d");
   g.translate(60, 60);
-  g.scale(5.8, 5.8);
+  g.scale(4.4, 4.4);
+  // the inside of a helmet
+  g.fillStyle = "#fff";
+  g.beginPath();
+  g.arc(0, 0, 13, 0, Math.PI * 2);
+  g.fill();
   g.fillStyle = "#ffd166";
   g.beginPath();
   g.arc(0, 0, 9.5, 0, Math.PI * 2);
   g.fill();
   PILOTS[id].draw(g);
-  button.append(face, PILOTS[id].name);
+  return face;
+}
+
+// ---------- pilot shop ----------
+
+function showPilotShop() {
+  showTokens();
+  const all = Object.keys(PILOTS);
+  document.getElementById("pilot-count").textContent = `${all.filter(hasPilot).length} of ${all.length}`;
+  const forSale = all.filter((id) => PILOTS[id].cost);
+  document.getElementById("pilot-cards").replaceChildren(...forSale.map(pilotCard));
+}
+
+function pilotCard(id) {
+  const { name, cost } = PILOTS[id];
+  const flying = pilotFor(owned.ship) === id;
+  const card = document.createElement("div");
+  card.className = flying ? "skin-card wearing" : "skin-card";
+  const title = document.createElement("b");
+  title.textContent = name;
+  const button = document.createElement("button");
+  if (flying) {
+    button.textContent = "Flying";
+    button.disabled = true;
+  } else if (hasPilot(id)) {
+    button.textContent = "Pick";
+    button.setAttribute("aria-label", `Pick the ${name} pilot`);
+  } else {
+    const coin = document.createElement("span");
+    coin.className = "coin";
+    button.append(coin, ` ${cost}`);
+    button.setAttribute("aria-label", `Buy the ${name} pilot for ${cost} tokens`);
+    button.disabled = tokens < cost;
+  }
   button.addEventListener("click", () => {
-    pilot = id;
-    localStorage.setItem("spacePilot", id);
-    showInventory();
-    document.querySelector(".pilot.chosen").focus();
+    if (!hasPilot(id)) {
+      if (tokens < cost) return;
+      tokens -= cost;
+      boughtPilots.push(id);
+      localStorage.setItem("spacePilots", JSON.stringify(boughtPilots));
+      saveTokens();
+      sound.play("buy");
+    }
+    choosePilot(id);
+    showPilotShop();
   });
-  return button;
+  card.append(pilotPicture(id), title, button);
+  return card;
 }
 
 // ---------- inventory ----------
@@ -1884,7 +1952,9 @@ function showInventory() {
       return item;
     })
   );
-  document.getElementById("pilots").replaceChildren(...Object.keys(PILOTS).map(pilotButton));
+  document.getElementById("pilots").replaceChildren(
+    ...Object.keys(PILOTS).filter(hasPilot).map(pilotButton)
+  );
   // in shop order, only what you own
   const mine = Object.keys(SKINS).filter((id) => skins.owned.includes(id));
   document.getElementById("inventory-cards").replaceChildren(...mine.map(skinCard));
@@ -1944,7 +2014,7 @@ const keyDir = (e) => KEYS[e.key.length === 1 ? e.key.toLowerCase() : e.key];
 window.addEventListener("keydown", (e) => {
   // Enter plays again. The button isn't focused for you, because a player still
   // hammering Space when the game ends would restart it by accident.
-  if (e.key === "Enter" && !e.repeat && overlay.classList.contains("show") && shop.hidden && skinShop.hidden && inventory.hidden && e.target === document.body) {
+  if (e.key === "Enter" && !e.repeat && overlay.classList.contains("show") && shop.hidden && skinShop.hidden && pilotShop.hidden && inventory.hidden && e.target === document.body) {
     init();
     return;
   }
@@ -2017,6 +2087,18 @@ for (const button of document.querySelectorAll(".open-inventory")) {
     showInventory();
   });
 }
+for (const button of document.querySelectorAll(".open-pilots")) {
+  button.addEventListener("click", () => {
+    showPilotShop();
+    pilotShop.hidden = false;
+    pilotShop.scrollTop = 0;
+  });
+}
+document.getElementById("pilots-done").addEventListener("click", () => {
+  pilotShop.hidden = true;
+  showTokens(); // the start screen ship gets its new pilot
+  draw();
+});
 nameInput.maxLength = NAME_LENGTH;
 nameInput.addEventListener("input", () => {
   username = cleanName(nameInput.value);
@@ -2029,6 +2111,7 @@ document.getElementById("name-form").addEventListener("submit", (e) => {
 });
 document.getElementById("inventory-done").addEventListener("click", () => {
   inventory.hidden = true;
+  showTokens();
   draw();
 });
 showName();
