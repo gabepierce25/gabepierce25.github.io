@@ -190,13 +190,160 @@
         display: block;
       }
 
-      .gift {
-        color: #ffd60a;
-        font-weight: 700;
+      #gift-screen {
+        position: fixed;
+        inset: 0;
+        z-index: 10;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 14px;
+        padding: 20px;
+        overflow: hidden auto;
+        background: radial-gradient(circle at 50% 40%, #5a189a, #1a1a2e 75%);
+        text-align: center;
       }
 
-      .gift:empty {
+      #gift-screen[hidden] {
         display: none;
+      }
+
+      /* centered when it fits, scrollable from the top when it doesn't */
+      #gift-box {
+        margin-top: auto;
+        font-size: min(110px, 17vh);
+        line-height: 1.1;
+        animation: gift-bounce 1.1s ease-in-out infinite alternate;
+      }
+
+      #gift-done {
+        margin: 6px 0 auto;
+        padding: 14px 34px;
+        font-size: 22px;
+      }
+
+      #gift-screen > :not(#gift-rays) {
+        position: relative;
+        flex: none;
+      }
+
+      #gift-title {
+        margin: 0;
+        font-size: clamp(26px, 5.4vw, 60px);
+        line-height: 1.1;
+      }
+
+      #gift-for {
+        margin: 0;
+        font-size: 24px;
+      }
+
+      #gift-rays {
+        position: fixed;
+        inset: -60vmax;
+        background: repeating-conic-gradient(rgba(255, 214, 10, 0.12) 0deg 10deg, transparent 10deg 20deg);
+        animation: gift-spin 40s linear infinite;
+      }
+
+      #gift-screen > #gift-close {
+        position: fixed;
+        top: 14px;
+        right: 14px;
+        z-index: 1;
+        width: 48px;
+        height: 48px;
+        padding: 0;
+        background: #1a1a2e;
+        font-size: 22px;
+      }
+
+      #presents,
+      #inventory-gifts {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 14px;
+      }
+
+      .present {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        width: 142px;
+        padding: 14px 10px;
+        background: #1d2a4d;
+        border: 3px solid #ffd60a;
+        border-radius: 12px;
+        font-size: 18px;
+        font-weight: 400;
+        animation: gift-pop 0.5s cubic-bezier(0.2, 1.6, 0.5, 1) backwards;
+      }
+
+      .present:nth-child(2) {
+        animation-delay: 0.15s;
+      }
+
+      .present:nth-child(3) {
+        animation-delay: 0.3s;
+      }
+
+      .present:nth-child(n + 4) {
+        animation-delay: 0.45s;
+      }
+
+      .present canvas {
+        width: 92px;
+        height: 92px;
+      }
+
+      .present .coin {
+        margin: 8px 0;
+        font-size: 56px;
+      }
+
+      /* the inventory's copies are smaller and don't move */
+      #inventory-gifts .present {
+        width: 112px;
+        padding: 10px 6px;
+        font-size: 15px;
+        animation: none;
+      }
+
+      #inventory-gifts canvas {
+        width: 64px;
+        height: 64px;
+      }
+
+      #inventory-gifts .coin {
+        font-size: 40px;
+      }
+
+      @keyframes gift-bounce {
+        to {
+          transform: translateY(-10px) rotate(5deg);
+        }
+      }
+
+      @keyframes gift-spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+
+      @keyframes gift-pop {
+        from {
+          transform: scale(0);
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        #gift-box,
+        #gift-rays,
+        .present {
+          animation: none;
+        }
       }
 
       #welcome {
@@ -782,7 +929,6 @@
           <div id="start-ship" role="img" aria-label="Your spaceship"></div>
           <h2>Grayson's Spaceship Adventure</h2>
           <p id="welcome"></p>
-          <p class="gift"></p>
           <p>Dodge or blast the asteroids and monsters. Beat the boss every 3 levels to ride a black hole to a new galaxy! Collect all the pilots, skins and trails. There are over 20 of them. Have fun!</p>
           <p class="how"><b>Fly:</b> arrow keys, WASD, or drag. <b>Shoot:</b> hold Space. On a touch screen, just drag and it shoots by itself. Ammo runs out, so grab the green crates. Hearts give back lives.</p>
           <div class="buttons">
@@ -843,7 +989,6 @@
             <button id="lock-now" type="button" class="secondary" hidden>Lock now</button>
           </form>
           <p id="password-note" role="status"></p>
-          <p class="gift" role="status"></p>
           <p><span class="coin"></span> <b class="token-count">0</b> tokens</p>
           <div id="inventory-stats"></div>
           <h3>Pilots</h3>
@@ -852,9 +997,21 @@
           <div id="inventory-cards"></div>
           <h3>Trails</h3>
           <div id="inventory-trails"></div>
+          <h3 id="gifts-title" hidden>🎁 Gifts from Claude</h3>
+          <div id="inventory-gifts"></div>
           <button id="inventory-done">Done</button>
         </div>
       </div>
+    </div>
+
+    <div id="gift-screen" role="dialog" aria-modal="true" aria-labelledby="gift-title" hidden>
+      <div id="gift-rays" aria-hidden="true"></div>
+      <button id="gift-close" class="secondary" aria-label="Close">✕</button>
+      <div id="gift-box" aria-hidden="true">🎁</div>
+      <h2 id="gift-title">A gift from Claude!</h2>
+      <p id="gift-for"></p>
+      <div id="presents"></div>
+      <button id="gift-done">Awesome!</button>
     </div>
 
     <script src="sound.js?v=9"></script>
@@ -862,6 +1019,6 @@
     <script src="skins.js?v=9"></script>
     <script src="pilots.js?v=7"></script>
     <script src="trails.js?v=2"></script>
-    <script src="space.js?v=36"></script>
+    <script src="space.js?v=37"></script>
   </body>
 </html>

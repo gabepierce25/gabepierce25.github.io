@@ -75,6 +75,7 @@ const shopRows = document.getElementById("shop-rows");
 const shipSection = document.getElementById("ship-section");
 const skinCards = document.getElementById("skin-cards");
 const inventory = document.getElementById("inventory");
+const giftScreen = document.getElementById("gift-screen");
 const nameInput = document.getElementById("name-input");
 const startShip = document.getElementById("start-ship");
 const restartBtn = document.getElementById("restart-btn");
@@ -2678,6 +2679,7 @@ function showLock() {
 function hideLock() {
   lockScreen.hidden = true;
   for (const panel of [startOverlay, overlay, inventory]) panel.inert = false;
+  showGifts();
 }
 
 function showPasswordForm() {
@@ -2842,41 +2844,91 @@ const GIFTS = {
     { id: "flower", pilot: "flower" },
   ],
 };
+function savedList(key) {
+  try {
+    const list = JSON.parse(localStorage.getItem(key));
+    return Array.isArray(list) ? list : [];
+  } catch {
+    return []; // unreadable save
+  }
+}
+
 function giveGifts() {
   const name = username.toLowerCase();
   if (!Object.hasOwn(GIFTS, name)) return;
-  let given = [];
-  try {
-    given = JSON.parse(localStorage.getItem("spaceGifts")) || [];
-  } catch {
-    // unreadable save: treat as nothing given yet
-  }
+  const given = savedList("spaceGifts");
   // the first gift was recorded under an older name
-  if (localStorage.getItem("spaceGiftSeen") === "cat") given.push("cat");
+  if (localStorage.getItem("spaceGiftSeen") === "cat" && !given.includes("cat")) given.push("cat");
 
   const presents = GIFTS[name].filter((gift) => !given.includes(gift.id));
-  if (!presents.length) return;
-  const names = presents.flatMap((gift) => {
+  for (const gift of presents) {
     if (gift.tokens) {
       tokens += gift.tokens;
       saveTokens();
-      return `${gift.tokens} tokens`;
+    } else if (!hasPilot(gift.pilot)) {
+      boughtPilots.push(gift.pilot);
+      localStorage.setItem("spacePilots", JSON.stringify(boughtPilots));
     }
-    if (hasPilot(gift.pilot)) return []; // already bought or won
-    boughtPilots.push(gift.pilot);
-    localStorage.setItem("spacePilots", JSON.stringify(boughtPilots));
-    return `the ${PILOTS[gift.pilot].name} pilot`;
-  });
-  localStorage.setItem("spaceGifts", JSON.stringify([...given, ...presents.map((gift) => gift.id)]));
-  if (!names.length) return;
-  const list = names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0];
-  for (const note of document.querySelectorAll(".gift")) {
-    note.textContent = `🎁 A gift from Claude for ${username}: ${list}!`;
   }
-  showTokens();
-  sound.play("buy");
-  if (!inventory.hidden) showInventory();
+  if (presents.length) {
+    localStorage.setItem("spaceGifts", JSON.stringify([...given, ...presents.map((gift) => gift.id)]));
+    showTokens();
+    if (!inventory.hidden) showInventory();
+  }
+
+  // Everything is unwrapped on screen once. Pilots given before this screen existed
+  // get their turn too, but not tokens, which would look like getting them twice.
+  const unwrapped = savedList("spaceGiftsUnwrapped");
+  toUnwrap = GIFTS[name].filter(
+    (gift) => !unwrapped.includes(gift.id) && (gift.pilot || presents.includes(gift))
+  );
+  showGifts();
 }
+
+let toUnwrap = [];
+
+// a picture of one gift, for the pop-up and the inventory
+function presentCard(gift) {
+  const card = document.createElement("div");
+  card.className = "present";
+  let picture;
+  if (gift.pilot) {
+    picture = pilotPicture(gift.pilot);
+  } else {
+    picture = document.createElement("span");
+    picture.className = "coin";
+  }
+  const label = document.createElement("b");
+  label.textContent = gift.pilot ? `${PILOTS[gift.pilot].name} pilot` : `${gift.tokens} tokens`;
+  card.append(picture, label);
+  return card;
+}
+
+function showGifts() {
+  // a locked account opens its presents after the password
+  if (!toUnwrap.length || !lockScreen.hidden) return;
+  document.getElementById("gift-for").textContent = `For ${username}`;
+  document.getElementById("presents").replaceChildren(...toUnwrap.map(presentCard));
+  localStorage.setItem(
+    "spaceGiftsUnwrapped",
+    JSON.stringify([...savedList("spaceGiftsUnwrapped"), ...toUnwrap.map((gift) => gift.id)])
+  );
+  toUnwrap = [];
+  giftScreen.hidden = false;
+  for (const el of document.querySelectorAll("header, #board-area")) el.inert = true;
+  document.getElementById("gift-done").focus();
+  sound.play("gold");
+}
+
+function closeGifts() {
+  giftScreen.hidden = true;
+  for (const el of document.querySelectorAll("header, #board-area")) el.inert = false;
+}
+document.getElementById("gift-done").addEventListener("click", closeGifts);
+document.getElementById("gift-close").addEventListener("click", closeGifts);
+giftScreen.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") closeGifts();
+});
 
 function showName() {
   document.getElementById("welcome").textContent =
@@ -2904,6 +2956,11 @@ function showInventory() {
       return item;
     })
   );
+  // every gift this device has been given
+  const given = savedList("spaceGifts");
+  const gifts = Object.values(GIFTS).flat().filter((gift) => given.includes(gift.id));
+  document.getElementById("gifts-title").hidden = !gifts.length;
+  document.getElementById("inventory-gifts").replaceChildren(...gifts.map(presentCard));
   document.getElementById("pilots").replaceChildren(
     ...byPrice(PILOTS).filter(hasPilot).map(pilotButton)
   );
@@ -3064,7 +3121,6 @@ for (const button of document.querySelectorAll(".open-inventory")) {
     showInventory();
   });
 }
-giveGifts();
 nameInput.maxLength = NAME_LENGTH;
 nameInput.addEventListener("input", () => {
   username = cleanName(nameInput.value);
@@ -3117,6 +3173,7 @@ if (lock && new URLSearchParams(location.search).has("reset-password")) {
   localStorage.removeItem("spaceLock");
 }
 if (lock && !sessionStorage.getItem("spaceUnlocked")) showLock();
+giveGifts();
 
 window.addEventListener("resize", layout);
 
