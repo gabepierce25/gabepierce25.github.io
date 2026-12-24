@@ -20,12 +20,12 @@ const startOverlay = document.getElementById("start-overlay");
 const startBtn = document.getElementById("start-btn");
 
 const faceImg = new Image();
-faceImg.src = "assets/gabe.jpg";
+faceImg.src = "../assets/gabe.jpg";
 let faceLoaded = false;
 faceImg.onload = () => (faceLoaded = true);
 
 const foodImg = new Image();
-foodImg.src = "assets/lea.jpg";
+foodImg.src = "../assets/lea.jpg";
 let foodLoaded = false;
 foodImg.onload = () => (foodLoaded = true);
 

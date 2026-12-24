@@ -1,6 +1,6 @@
 # gabepierce.com
 
-Personal site for Gabe Pierce, hosted on GitHub Pages. **Currently the whole site is a Snake game** (`index.html` *is* the game — there's no separate homepage). This won't always be the case; the site may grow beyond the game later, so don't assume the game is permanent when making changes.
+Personal site for Gabe Pierce, hosted on GitHub Pages. **Currently the site is a small collection of browser games**: the homepage is a game menu, and each game lives in its own folder (`/snake/`, `/space/`). The site may grow beyond games later, so don't assume that's permanent when making changes.
 
 > **Keep this file updated.** Whenever a future session makes a meaningful change to the site (features, deploy setup, DNS, third-party services, etc.), update the relevant section below before finishing.
 
@@ -24,8 +24,11 @@ The domain `gabepierce.com` is registered with **Squarespace**, not GitHub or a 
 
 ## Site structure
 
-- `index.html` — the whole page (currently: the Snake game). Includes favicon links and Open Graph / Twitter Card meta tags. Loads `snake.js` with a `?v=N` cache-busting query string — **bump this number any time `snake.js` changes**. Without it, returning visitors' browsers can keep serving a stale cached copy of the JS against the new HTML, causing mismatched-version bugs (this happened once: an old cached JS referenced a removed leaderboard input field and threw mid-`init()`, leaving the board blank after clicking Start).
-- `snake.js` — all game logic.
+- `index.html` — the homepage: a menu with one card per game. Every page has its own favicon links and Open Graph / Twitter Card meta tags.
+- `snake/index.html`, `snake/snake.js` — Gabe Snake (was the homepage until the menu was added).
+- `space/index.html`, `space/space.js` — Grayson's Spaceship Adventure.
+- **Adding a game:** make a new folder with its own `index.html` + JS, reference shared images as `../assets/...`, include the "All games" back link, and add a card to the homepage.
+- Each game page loads its JS with a `?v=N` cache-busting query string — **bump this number any time that game's JS changes**. Without it, returning visitors' browsers can keep serving a stale cached copy of the JS against the new HTML, causing mismatched-version bugs (this happened once: an old cached JS referenced a removed leaderboard input field and threw mid-`init()`, leaving the board blank after clicking Start).
 - `assets/`
   - `gabe.jpg` — Gabe's face, square-cropped, used as the snake's head (circle-clipped in canvas) and in favicons/OG image.
   - `lea.jpg` — Lea's face, square-cropped, used as the food the snake eats (circle-clipped in canvas).
@@ -35,7 +38,7 @@ The domain `gabepierce.com` is registered with **Squarespace**, not GitHub or a 
 - `CNAME` — contains `www.gabepierce.com` (see DNS section above for why it's `www` not the apex).
 - `.gitignore` — excludes `.DS_Store`.
 
-## Game details
+## Snake details (`/snake/`)
 
 - Canvas-based, no dependencies/build step.
 - Desktop: 16×16 grid, 50px cells, 800×800 square board.
@@ -45,13 +48,22 @@ The domain `gabepierce.com` is registered with **Squarespace**, not GitHub or a 
 - Start screen requires clicking "Start Game" (doesn't auto-start on load). Shows a preview of both faces.
 - Score + best score (best persisted in `localStorage`, per-device only). Speed ramps up slightly as score increases; mobile starts and caps slightly slower than desktop.
 
+## Grayson's Spaceship Adventure details (`/space/`)
+
+- Pure dodging game: asteroids fall, one-eyed monsters fly in, shoot at the ship, then leave. The ship can't shoot back (that's how the game was requested).
+- 3 lives, 2 seconds of safety after each hit. 1 point per asteroid that gets past, 5 per monster outlasted. Best score in `localStorage` (`spaceBest`), per-device only.
+- Gets harder over the first 90 seconds (faster and more frequent asteroids, more monsters, quicker shots). 30% of asteroids are aimed at the ship's column so sitting still doesn't work.
+- Time-based `requestAnimationFrame` loop. Desktop board is 800×800, mobile 480×720 (same `pointer: coarse` check as Snake). The board shrinks to fit short windows.
+- Controls: arrow keys/WASD (hold to fly), or drag anywhere on the board (the ship moves relative to the finger, so the finger doesn't cover it).
+- Everything is drawn in canvas code, no image files. The pilot is a generic smiling astronaut, since there's no photo of Grayson. The ship on the start screen and homepage card is an inline SVG copy of the canvas ship, so change all three together.
+
 ## Leaderboard — tried and removed, don't re-attempt the same approach
 
 A shared high-score leaderboard was built using **dreamlo.com** (a free, no-account API for arcade-style leaderboards) and shipped briefly, then **removed** after proving unreliable. Context so this isn't re-attempted the same way:
 
 - dreamlo's free tier only serves plain `http://`, not `https://` (confirmed by testing — the `https://` version of their endpoints returns `"ERROR:SSL not enabled for this leaderboard."` with a `200` status, so status code alone is misleading). Since gabepierce.com is HTTPS, calling `http://dreamlo.com` directly was blocked by browsers as mixed content.
 - Worked around that by routing calls through `https://api.allorigins.win/get?url=...`, a free public CORS/HTTPS proxy. This worked in initial testing (both read and write), but **the proxy itself turned out to be unreliable** — it started intermittently returning Cloudflare `520`/`522` errors within the same day, breaking score submission and leaderboard viewing for the user with no code-level fix available (it's third-party infra we don't control).
-- Rather than depend on a flaky free proxy (or pay dreamlo ~$5 for real SSL just to remove the proxy layer), the whole feature was pulled out. All leaderboard UI (score name-entry field, submit button, "View Leaderboard" buttons/modal) and JS (dreamlo calls, proxy wrapper) were removed from `index.html` and `snake.js`.
+- Rather than depend on a flaky free proxy (or pay dreamlo ~$5 for real SSL just to remove the proxy layer), the whole feature was pulled out. All leaderboard UI (score name-entry field, submit button, "View Leaderboard" buttons/modal) and JS (dreamlo calls, proxy wrapper) were removed from the Snake page and `snake.js`.
 - **If a leaderboard is wanted again**, don't just re-add the same dreamlo+allorigins combo expecting it to hold up — either pay for dreamlo's SSL upfront (removes the proxy dependency entirely), pick a different backend with native HTTPS support (Firebase/Supabase — more setup but far more reliable), or accept a `localStorage`-only per-device leaderboard (no setup, but not shared across visitors).
 - The dreamlo keys that were in use (public `6a8407818f40bb13506aaddf`, private `PFnobKwHlkeGIYXbaTkgmgDuRmmyqOaEabai_kAEXpKw`) still exist and still work if the dreamlo route is ever revisited — no need to regenerate them.
 
@@ -59,4 +71,4 @@ A shared high-score leaderboard was built using **dreamlo.com** (a free, no-acco
 
 - **Firebase/Supabase for the leaderboard** — real backends, more setup (account, project, security rules) than felt worth it at the time. Went with dreamlo instead, which then had to be removed (see above).
 - **True background removal ("cutout") on the face photos** — no lightweight tool available for that (`rembg` needs a big ML model download). Used square-crop + circular canvas/CSS clipping instead, which achieves basically the same visual effect without the complexity.
-- **On-screen D-pad for mobile** — replaced with swipe-only controls (see Game details above).
+- **On-screen D-pad for mobile** — replaced with swipe-only controls (see Snake details above).
