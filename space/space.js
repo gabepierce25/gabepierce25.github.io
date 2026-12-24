@@ -458,7 +458,7 @@ function dropTokens(x, y, count) {
     coins.push({
       x: clamp(x + rand(-spread, spread), 24, W - 24),
       y: y + rand(-spread, spread) * 0.6,
-      r: 13,
+      r: 16,
       vx: 0,
       vy: rand(140, 180),
     });
@@ -1086,17 +1086,16 @@ function drawCoin(x, y, r, turn) {
   ctx.scale(turn, 1);
   dot(0, 0, r, "#e09f00");
   dot(0, 0, r * 0.78, "#ffd60a");
-  const star = Array.from({ length: 10 }, (_, i) => {
-    const angle = (i / 10) * Math.PI * 2 - Math.PI / 2;
-    const dist = r * (i % 2 ? 0.24 : 0.56);
-    return [Math.cos(angle) * dist, Math.sin(angle) * dist];
-  });
-  shape("#b36b00", ...star);
+  // G for Grayson
+  ctx.fillStyle = "#7a4600";
+  ctx.textAlign = "center";
+  ctx.font = `900 ${r * 1.35}px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif`;
+  ctx.fillText("G", 0, r * 0.48);
   ctx.restore();
 }
 
 function drawTokenCount() {
-  drawCoin(22, 84, 10, 1);
+  drawCoin(22, 84, 11, 1);
   ctx.fillStyle = "#fff";
   ctx.textAlign = "left";
   ctx.font = "700 22px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
@@ -1223,7 +1222,7 @@ function draw() {
     drawBeams(boss);
   }
   crates.forEach(drawCrate);
-  for (const c of coins) drawCoin(c.x, c.y, c.r, 0.35 + 0.65 * Math.abs(Math.cos(elapsed * 4 + c.x)));
+  for (const c of coins) drawCoin(c.x, c.y, c.r, 0.5 + 0.5 * Math.abs(Math.cos(elapsed * 4 + c.x)));
   lasers.forEach(drawLaser);
   shots.forEach(drawShot);
   if (lives > 0) drawShip();

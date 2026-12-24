@@ -199,13 +199,23 @@
       }
 
       .coin {
-        display: inline-block;
-        width: 0.95em;
-        height: 0.95em;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 1.35em;
+        height: 1.35em;
         border-radius: 50%;
-        border: 0.15em solid #e09f00;
+        border: 0.12em solid #e09f00;
         background: #ffd60a;
-        vertical-align: -0.12em;
+        vertical-align: baseline;
+      }
+
+      .coin::before {
+        content: "G";
+        font-size: 0.85em;
+        font-weight: 900;
+        line-height: 1;
+        color: #7a4600;
       }
 
       #shop {
@@ -380,6 +390,6 @@
 
     <script src="sound.js?v=3"></script>
     <script src="backgrounds.js?v=1"></script>
-    <script src="space.js?v=6"></script>
+    <script src="space.js?v=7"></script>
   </body>
 </html>
