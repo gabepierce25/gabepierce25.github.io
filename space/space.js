@@ -55,9 +55,8 @@ const muteBtn = document.getElementById("mute-btn");
 const fireBtn = document.getElementById("fire-btn");
 const shop = document.getElementById("shop");
 const shopRows = document.getElementById("shop-rows");
-const skinShop = document.getElementById("skin-shop");
+const shipSection = document.getElementById("ship-section");
 const skinCards = document.getElementById("skin-cards");
-const pilotShop = document.getElementById("pilot-shop");
 const inventory = document.getElementById("inventory");
 const nameInput = document.getElementById("name-input");
 const startShip = document.getElementById("start-ship");
@@ -1769,7 +1768,7 @@ const shownPrices = {};
 
 // keeps a sale countdown ticking while the shop is open, and the price honest
 setInterval(() => {
-  if (skinShop.hidden) return;
+  if (shop.hidden || shipSection.hidden) return;
   for (const [id, skin] of Object.entries(SKINS)) {
     if (!skin.sale || skins.owned.includes(id)) continue;
     if (shownPrices[id] !== priceOf(skin)) showSkins();
@@ -1915,7 +1914,7 @@ function pilotCard(id) {
       sound.play("buy");
     }
     choosePilot(id);
-    showPilotShop();
+    refreshShop();
   });
   card.append(pilotPicture(id), title, button);
   return card;
@@ -1993,7 +1992,14 @@ function pickSkin(id) {
   }
   skins.wearing = id;
   localStorage.setItem("spaceSkins", JSON.stringify(skins));
+  refreshShop();
+}
+
+// any purchase changes what you can afford everywhere, and how the ship looks
+function refreshShop() {
+  showShop();
   showSkins();
+  showPilotShop();
 }
 
 function buyUpgrade(id) {
@@ -2004,7 +2010,7 @@ function buyUpgrade(id) {
   saveTokens();
   localStorage.setItem("spaceUpgrades", JSON.stringify(owned));
   sound.play("buy");
-  showShop();
+  refreshShop();
 }
 
 // ---------- controls ----------
@@ -2014,7 +2020,7 @@ const keyDir = (e) => KEYS[e.key.length === 1 ? e.key.toLowerCase() : e.key];
 window.addEventListener("keydown", (e) => {
   // Enter plays again. The button isn't focused for you, because a player still
   // hammering Space when the game ends would restart it by accident.
-  if (e.key === "Enter" && !e.repeat && overlay.classList.contains("show") && shop.hidden && skinShop.hidden && pilotShop.hidden && inventory.hidden && e.target === document.body) {
+  if (e.key === "Enter" && !e.repeat && overlay.classList.contains("show") && shop.hidden && inventory.hidden && e.target === document.body) {
     init();
     return;
   }
@@ -2068,15 +2074,9 @@ fireBtn.addEventListener("contextmenu", (e) => e.preventDefault());
 
 for (const button of document.querySelectorAll(".open-shop")) {
   button.addEventListener("click", () => {
-    showShop();
+    refreshShop();
     shop.hidden = false;
-  });
-}
-for (const button of document.querySelectorAll(".open-skins")) {
-  button.addEventListener("click", () => {
-    showSkins();
-    skinShop.hidden = false;
-    skinShop.scrollTop = 0;
+    shop.scrollTop = 0;
   });
 }
 for (const button of document.querySelectorAll(".open-inventory")) {
@@ -2087,18 +2087,6 @@ for (const button of document.querySelectorAll(".open-inventory")) {
     showInventory();
   });
 }
-for (const button of document.querySelectorAll(".open-pilots")) {
-  button.addEventListener("click", () => {
-    showPilotShop();
-    pilotShop.hidden = false;
-    pilotShop.scrollTop = 0;
-  });
-}
-document.getElementById("pilots-done").addEventListener("click", () => {
-  pilotShop.hidden = true;
-  showTokens(); // the start screen ship gets its new pilot
-  draw();
-});
 nameInput.maxLength = NAME_LENGTH;
 nameInput.addEventListener("input", () => {
   username = cleanName(nameInput.value);
@@ -2115,11 +2103,19 @@ document.getElementById("inventory-done").addEventListener("click", () => {
   draw();
 });
 showName();
+const shopTabs = document.querySelectorAll("#shop-tabs button");
+for (const tab of shopTabs) {
+  tab.addEventListener("click", () => {
+    for (const other of shopTabs) {
+      other.setAttribute("aria-pressed", String(other === tab));
+      document.getElementById(other.dataset.section).hidden = other !== tab;
+    }
+    shop.scrollTop = 0;
+  });
+}
 document.getElementById("shop-done").addEventListener("click", () => {
   shop.hidden = true;
-});
-document.getElementById("skins-done").addEventListener("click", () => {
-  skinShop.hidden = true;
+  showTokens(); // the start screen shows the ship as it is now
   draw();
 });
 showTokens();
