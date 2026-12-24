@@ -1,6 +1,7 @@
 // The pilots who can fly the ship. Each `draw` adds a face to a yellow head of
 // radius 9.5 centered on 0, 0, and may reach out to 13. Pilots with a `cost` are
-// sold in the pilot shop; the rest are free.
+// sold in the pilot shop, ones with a `boss` are won by beating that boss, and the
+// rest are free.
 const PILOTS = (() => {
   const INK = "#1a1a2e";
   const dot = (g, x, y, r, color = INK) => {
@@ -312,6 +313,39 @@ const PILOTS = (() => {
         for (const x of [-3, 0, 3]) poly(g, "#fff", [x - 1.1, 5.5], [x + 1.1, 5.5], [x, 7.6]);
       },
     },
+    flower: {
+      name: "Space Flower",
+      boss: "flower",
+      draw(g) {
+        for (let i = 0; i < 10; i++) {
+          const angle = (i / 10) * Math.PI * 2;
+          oval(g, i % 2 ? "#ff5fa2" : "#c9184a", Math.cos(angle) * 8.6, Math.sin(angle) * 8.6, 4.2, 2.7, angle);
+        }
+        dot(g, 0, 0, 7.4, "#ffc300");
+        for (const side of [-1, 1]) {
+          dot(g, side * 2.8, -1, 1.8, "#fff");
+          dot(g, side * 2.6, -0.8, 0.9);
+          line(g, INK, 1.2, [side * 1, -2.4], [side * 4.8, -3.8]);
+        }
+        g.fillStyle = "#3a0310";
+        g.beginPath();
+        g.arc(0, 2, 3.4, 0, Math.PI);
+        g.closePath();
+        g.fill();
+        for (const x of [-1.9, 0, 1.9]) poly(g, "#fff", [x - 0.8, 2], [x + 0.8, 2], [x, 3.7]);
+        // astronaut helmet
+        g.strokeStyle = "#dee2e6";
+        g.lineWidth = 1.3;
+        g.beginPath();
+        g.arc(0, 0, 8, 0, Math.PI * 2);
+        g.stroke();
+        g.strokeStyle = "#fff";
+        g.lineWidth = 1;
+        g.beginPath();
+        g.arc(0, 0, 6.2, Math.PI * 1.1, Math.PI * 1.35);
+        g.stroke();
+      },
+    },
     panda: {
       name: "Panda",
       cost: 15,
@@ -420,7 +454,7 @@ const PILOTS = (() => {
     },
     cyclops: {
       name: "Cyclops",
-      cost: 150,
+      boss: "cyclops",
       draw(g) {
         for (const side of [-1, 1]) poly(g, "#ffe8b0", [side * 7.8, -4], [side * 9.6, -12], [side * 3, -8.4]);
         dot(g, 0, 0, 9.6, "#7209b7");

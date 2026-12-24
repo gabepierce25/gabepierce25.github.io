@@ -243,7 +243,17 @@ try {
 } catch {
   // unreadable save: just the free pilots
 }
-const hasPilot = (id) => Object.hasOwn(PILOTS, id) && (!PILOTS[id].cost || boughtPilots.includes(id));
+const hasPilot = (id) =>
+  Object.hasOwn(PILOTS, id) && ((!PILOTS[id].cost && !PILOTS[id].boss) || boughtPilots.includes(id));
+
+// boughtPilots also holds the ones won or given. Returns the pilot if it's new.
+function winPilot(bossType) {
+  const id = Object.keys(PILOTS).find((key) => PILOTS[key].boss === bossType);
+  if (!id || hasPilot(id)) return null;
+  boughtPilots.push(id);
+  localStorage.setItem("spacePilots", JSON.stringify(boughtPilots));
+  return PILOTS[id];
+}
 if (!hasPilot(pilot || "")) pilot = null;
 function pilotFor(version) {
   return pilot || (version > 0 ? "cool" : "smiley");
@@ -320,6 +330,10 @@ try {
 }
 
 if (account < 1) account = checkpoint ? galaxyOf(checkpoint.level) : 1;
+// bosses beaten before their pilots could be won still count
+const galaxiesReached = checkpoint ? galaxyOf(checkpoint.level) : 1;
+if (galaxiesReached > 1 || account > 1) winPilot("cyclops");
+if (galaxiesReached > 2) winPilot("flower");
 
 function reachCheckpoint() {
   bannerNote = "";
@@ -577,8 +591,10 @@ function turnAim(b, maxTurn) {
 
 // ---------- the black hole ride ----------
 
-function startWarp() {
+function startWarp(beaten) {
+  let prize = null;
   if (!testLevel) {
+    prize = winPilot(beaten);
     account += 1;
     localStorage.setItem("spaceAccount", String(account));
   }
@@ -587,9 +603,9 @@ function startWarp() {
   lasers = [];
   shields = [];
   held.clear();
-  bannerTime = BANNER_SECONDS;
+  bannerTime = BANNER_SECONDS + 0.8;
   bannerTitle = "Boss defeated!";
-  bannerText = "";
+  bannerText = prize ? `You won the ${prize.name} pilot!` : "";
   bannerNote = "";
   sound.stopMusic();
 }
@@ -1082,12 +1098,13 @@ function damageBoss(x, y, power) {
   }
   addCrate(boss.x, boss.y);
   dropTokens(boss.x, boss.y, BOSS_TOKENS);
+  const beaten = boss.type;
   boss = null;
   shots = [];
   healOne(); // one heart back for winning
   sound.play("boom");
   addScore(100);
-  startWarp();
+  startWarp(beaten);
 }
 
 function addAsteroid(x, y, r, vx, vy, iron = false) {
@@ -2503,7 +2520,8 @@ function showSkins() {
 }
 
 // shop order: cheapest first, by the usual price rather than any sale
-const byPrice = (things) => Object.keys(things).sort((a, b) => (things[a].cost || 0) - (things[b].cost || 0));
+const rankOf = (thing) => (thing.boss ? 1e9 : thing.cost || 0); // boss prizes go last
+const byPrice = (things) => Object.keys(things).sort((a, b) => rankOf(things[a]) - rankOf(things[b]));
 const skinsCollected = () => `${skins.owned.length} of ${Object.keys(SKINS).length}`;
 
 // one skin with its picture and a buy or wear button, for the shop and the inventory
@@ -2743,12 +2761,12 @@ function showPilotShop() {
   showTokens();
   const all = byPrice(PILOTS);
   document.getElementById("pilot-count").textContent = `${all.filter(hasPilot).length} of ${all.length}`;
-  const forSale = all.filter((id) => PILOTS[id].cost);
+  const forSale = all.filter((id) => PILOTS[id].cost || PILOTS[id].boss);
   document.getElementById("pilot-cards").replaceChildren(...forSale.map(pilotCard));
 }
 
 function pilotCard(id) {
-  const { name, cost } = PILOTS[id];
+  const { name, cost, boss: prizeFor } = PILOTS[id];
   const flying = pilotFor(owned.ship) === id;
   const card = document.createElement("div");
   card.className = flying ? "skin-card wearing" : "skin-card";
@@ -2761,6 +2779,10 @@ function pilotCard(id) {
   } else if (hasPilot(id)) {
     button.textContent = "Pick";
     button.setAttribute("aria-label", `Pick the ${name} pilot`);
+  } else if (prizeFor) {
+    button.textContent = "Beat boss";
+    button.setAttribute("aria-label", `Beat the ${BOSS_NAMES[prizeFor]} to win this pilot`);
+    button.disabled = true;
   } else {
     const coin = document.createElement("span");
     coin.className = "coin";
@@ -2770,7 +2792,7 @@ function pilotCard(id) {
   }
   button.addEventListener("click", () => {
     if (!hasPilot(id)) {
-      if (tokens < cost) return;
+      if (prizeFor || tokens < cost) return;
       tokens -= cost;
       boughtPilots.push(id);
       localStorage.setItem("spacePilots", JSON.stringify(boughtPilots));
@@ -2797,6 +2819,8 @@ const GIFTS = {
   grayson: [
     { id: "cat", pilot: "cat" },
     { id: "tokens-100", tokens: 100 },
+    { id: "cyclops", pilot: "cyclops" },
+    { id: "flower", pilot: "flower" },
   ],
 };
 function giveGifts() {
@@ -2813,21 +2837,22 @@ function giveGifts() {
 
   const presents = GIFTS[name].filter((gift) => !given.includes(gift.id));
   if (!presents.length) return;
-  const names = presents.map((gift) => {
+  const names = presents.flatMap((gift) => {
     if (gift.tokens) {
       tokens += gift.tokens;
       saveTokens();
       return `${gift.tokens} tokens`;
     }
-    if (!hasPilot(gift.pilot)) {
-      boughtPilots.push(gift.pilot);
-      localStorage.setItem("spacePilots", JSON.stringify(boughtPilots));
-    }
+    if (hasPilot(gift.pilot)) return []; // already bought or won
+    boughtPilots.push(gift.pilot);
+    localStorage.setItem("spacePilots", JSON.stringify(boughtPilots));
     return `the ${PILOTS[gift.pilot].name} pilot`;
   });
   localStorage.setItem("spaceGifts", JSON.stringify([...given, ...presents.map((gift) => gift.id)]));
+  if (!names.length) return;
+  const list = names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0];
   for (const note of document.querySelectorAll(".gift")) {
-    note.textContent = `🎁 A gift from Claude for ${username}: ${names.join(" and ")}!`;
+    note.textContent = `🎁 A gift from Claude for ${username}: ${list}!`;
   }
   showTokens();
   sound.play("buy");
