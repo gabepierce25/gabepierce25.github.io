@@ -83,6 +83,8 @@ const shopRows = document.getElementById("shop-rows");
 const shipSection = document.getElementById("ship-section");
 const skinCards = document.getElementById("skin-cards");
 const inventory = document.getElementById("inventory");
+const devPanel = document.getElementById("dev-panel");
+const devStop = document.getElementById("dev-stop");
 const giftScreen = document.getElementById("gift-screen");
 const nameInput = document.getElementById("name-input");
 const startShip = document.getElementById("start-ship");
@@ -346,7 +348,7 @@ if (galaxiesReached > 2) winPilot("flower");
 
 function reachCheckpoint() {
   bannerNote = "";
-  if (testLevel || level === 1) return;
+  if (practicing() || level === 1) return;
   if (level % CHECKPOINT_EVERY !== 0 && levelInGalaxy(level) !== 1) return;
   if (checkpoint && level <= checkpoint.level) return;
   checkpoint = { level, score };
@@ -365,8 +367,18 @@ function showContinue() {
   restartBtn.textContent = checkpoint ? "New Game" : "Play Again";
 }
 
-const newGame = () => init({ level: START_LEVEL, score: 0 });
-const continueGame = () => init(checkpoint);
+// developer mode: play any level without losing hearts, and nothing is saved
+let developing = false;
+const practicing = () => developing || testLevel > 0;
+
+function newGame() {
+  developing = false;
+  init({ level: START_LEVEL, score: 0 });
+}
+function continueGame() {
+  developing = false;
+  init(checkpoint);
+}
 
 // starts playing from a level, with full hearts and starting ammo
 function init(from) {
@@ -409,6 +421,7 @@ function init(from) {
   overlay.classList.remove("show");
   running = true;
   boardArea.classList.add("playing");
+  devStop.hidden = !developing;
   sound.startMusic();
   startLevel();
   lastFrame = null;
@@ -603,7 +616,7 @@ function turnAim(b, maxTurn) {
 
 function startWarp(beaten) {
   let prize = null;
-  if (!testLevel) {
+  if (!practicing()) {
     prize = winPilot(beaten);
     account += 1;
     localStorage.setItem("spaceAccount", String(account));
@@ -700,13 +713,15 @@ function enterGalaxy() {
   monsterTimer = 4;
   bannerTime = BANNER_SECONDS + 1;
   bannerTitle = `Galaxy ${galaxyOf(level)}`;
-  bannerText = testLevel ? "Welcome to a new galaxy!" : `Account Level ${account}!`;
+  bannerText = practicing() ? "Welcome to a new galaxy!" : `Account Level ${account}!`;
 }
 
 function takeCoin() {
-  tokens += 1;
   tokensFound += 1;
-  saveTokens();
+  if (!developing) {
+    tokens += 1;
+    saveTokens();
+  }
   sound.play("token");
 }
 
@@ -1477,7 +1492,7 @@ function hitShip() {
     sound.play("shieldPop");
     return;
   }
-  lives -= 1;
+  if (!developing) lives -= 1;
   ship.safe = SAFE_SECONDS;
   burst(ship.x, ship.y, "#ffb703");
   sound.play("hit");
@@ -1707,7 +1722,7 @@ function gameOver() {
   boardArea.classList.remove("playing");
   sound.stopMusic();
   sound.play("gameOver");
-  if (score > best && !testLevel) {
+  if (score > best && !practicing()) {
     best = score;
     localStorage.setItem("spaceBest", String(best));
     overlayTitle.textContent = username ? `New Best Score, ${username}! 🎉` : "New Best Score! 🎉";
@@ -3047,6 +3062,94 @@ document.getElementById("lock-form").addEventListener("submit", async (e) => {
   }
 });
 
+// ---------- developer mode ----------
+
+// For testing the game while it's being made. The password is asked for once per
+// tab; only its salted hash is here, since anyone can read this file.
+const DEV_SALT = [72, 170, 248, 198, 11, 116, 117, 241, 70, 71, 254, 3, 233, 97, 172, 6];
+const DEV_HASH = "8fd39f99272d6432566eff75792cda67601c6fa8acf187850b5311d815e8d0be";
+const DEV_LEVELS = BOSS_EVERY * BOSS_ORDER.length * 2; // as buttons; type a number for later ones
+const devForm = document.getElementById("dev-form");
+const devInput = document.getElementById("dev-input");
+const devNote = document.getElementById("dev-note");
+const devLevels = document.getElementById("dev-levels");
+const devOther = document.getElementById("dev-other");
+
+function showDevPanel() {
+  const allowed = sessionStorage.getItem("spaceDeveloper") === "1";
+  devForm.hidden = allowed;
+  devLevels.hidden = !allowed;
+  devOther.hidden = !allowed;
+  document.getElementById("dev-help").textContent = allowed
+    ? "Pick a level. Nothing hurts you, and nothing is saved."
+    : "Type the password to get in.";
+  devNote.textContent = "";
+  devInput.value = "";
+  devPanel.hidden = false;
+  devPanel.scrollTop = 0;
+  if (!allowed) devInput.focus();
+}
+
+function playAsDeveloper(at) {
+  developing = true;
+  devPanel.hidden = true;
+  startOverlay.classList.add("hide");
+  document.activeElement.blur(); // so Space shoots instead of pressing a button
+  init({ level: at, score: 0 });
+}
+
+function stopDeveloping() {
+  running = false;
+  developing = false;
+  boss = null;
+  warp = null;
+  held.clear();
+  devStop.hidden = true;
+  boardArea.classList.remove("playing");
+  sound.stopMusic();
+  updateScoreboard();
+  startOverlay.classList.remove("hide");
+  showDevPanel();
+}
+
+for (let n = 1; n <= DEV_LEVELS; n++) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = n;
+  if (n % BOSS_EVERY === 0) {
+    const name = document.createElement("small");
+    name.textContent = BOSS_NAMES[BOSS_ORDER[(n / BOSS_EVERY - 1) % BOSS_ORDER.length]];
+    button.append(name);
+  } else {
+    button.className = "secondary";
+  }
+  button.setAttribute("aria-label", `Level ${button.textContent.replace(/^\d+/, "$& ").trim()}`);
+  button.addEventListener("click", () => playAsDeveloper(n));
+  devLevels.append(button);
+}
+
+devForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  // phones like to add a capital or a space
+  if ((await hashPassword(devInput.value.trim().toLowerCase(), DEV_SALT)) === DEV_HASH) {
+    sessionStorage.setItem("spaceDeveloper", "1");
+    showDevPanel();
+  } else {
+    devNote.textContent = "Wrong password. Try again!";
+    devInput.select();
+  }
+});
+devOther.addEventListener("submit", (e) => {
+  e.preventDefault();
+  playAsDeveloper(clamp(Math.floor(Number(document.getElementById("dev-level").value)) || 1, 1, 99));
+});
+for (const button of document.querySelectorAll(".open-dev")) button.addEventListener("click", showDevPanel);
+document.getElementById("dev-done").addEventListener("click", () => {
+  devPanel.hidden = true;
+  showTokens();
+});
+devStop.addEventListener("click", stopDeveloping);
+
 // ---------- pilots ----------
 
 function pilotButton(id) {
@@ -3348,7 +3451,7 @@ const keyDir = (e) => KEYS[e.key.length === 1 ? e.key.toLowerCase() : e.key];
 window.addEventListener("keydown", (e) => {
   // Enter plays again. The button isn't focused for you, because a player still
   // hammering Space when the game ends would restart it by accident.
-  if (e.key === "Enter" && !e.repeat && overlay.classList.contains("show") && upgradesPanel.hidden && shop.hidden && inventory.hidden && e.target === document.body) {
+  if (e.key === "Enter" && !e.repeat && overlay.classList.contains("show") && upgradesPanel.hidden && shop.hidden && inventory.hidden && devPanel.hidden && e.target === document.body) {
     if (checkpoint) continueGame();
     else newGame();
     return;
