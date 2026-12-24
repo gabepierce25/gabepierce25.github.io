@@ -21,6 +21,10 @@ const HARDEST_LEVEL = 6; // speeds and spawn rates reach full difficulty here
 // Hand tuning for single levels, on top of the steady climb. Below 1 is easier,
 // above 1 is harder; levels not listed are 1.
 const LEVEL_TUNING = { 1: 0.75, 2: 0.75, 3: 0.8, 4: 1.12, 5: 1.12 };
+const CHECKPOINT_EVERY = 2; // levels
+const HEART_SECONDS = 16; // between hearts floating in while you're hurt
+const BOSS_HEART_SECONDS = 25; // slower in boss fights
+const MONSTER_HEART_CHANCE = 0.12; // that a killed monster drops one
 const MAX_FORM = 5; // monsters evolve once per level, up to this form
 const BANNER_SECONDS = 2.2;
 const BACKDROP_SECONDS = 1.5; // fade from one level's background to the next
@@ -239,9 +243,9 @@ const shipTop = () => (owned.ship > 0 ? 70 : SHIP_TOP);
 const maxAmmo = () => MAX_AMMO + owned.ammo * 10;
 
 const held = new Set();
-let ship, asteroids, monsters, shots, lasers, crates, coins, sparks, tokensFound, spikeTimer;
+let ship, asteroids, monsters, shots, lasers, crates, hearts, heartTimer, coins, sparks, tokensFound, spikeTimer;
 let score, lives, elapsed, asteroidTimer, monsterTimer, lastFrame;
-let level, levelTime, bannerTime, bannerText, newKinds, ammo, reload, crateTimer, boss;
+let level, levelTime, bannerTime, bannerText, bannerNote, firstLevel, newKinds, ammo, reload, crateTimer, boss;
 let backdrop, oldBackdrop, backdropFade = 0, shakeTime = 0;
 let best = Number(localStorage.getItem("spaceBest") || 0);
 let running = false;
@@ -264,7 +268,44 @@ function layout() {
   if (!running) draw();
 }
 
-function init() {
+// ---------- checkpoints ----------
+
+// the furthest one reached, kept between visits
+let checkpoint = null;
+try {
+  const saved = JSON.parse(localStorage.getItem("spaceCheckpoint"));
+  if (saved && Number.isInteger(saved.level) && saved.level >= CHECKPOINT_EVERY && saved.level <= 999) {
+    checkpoint = { level: saved.level, score: Math.max(0, Math.floor(Number(saved.score)) || 0) };
+  }
+} catch {
+  // unreadable save: no checkpoint
+}
+
+function reachCheckpoint() {
+  bannerNote = "";
+  if (testLevel || level % CHECKPOINT_EVERY !== 0) return;
+  if (checkpoint && level <= checkpoint.level) return;
+  checkpoint = { level, score };
+  localStorage.setItem("spaceCheckpoint", JSON.stringify(checkpoint));
+  bannerNote = "Checkpoint saved!";
+}
+
+// with a checkpoint, continuing is the main button and starting over the other
+function showContinue() {
+  for (const button of document.querySelectorAll(".continue")) {
+    button.hidden = !checkpoint;
+    if (checkpoint) button.textContent = `Continue: Level ${checkpoint.level}`;
+  }
+  for (const button of [startBtn, restartBtn]) button.classList.toggle("secondary", Boolean(checkpoint));
+  startBtn.textContent = checkpoint ? "New Game" : "Start Game";
+  restartBtn.textContent = checkpoint ? "New Game" : "Play Again";
+}
+
+const newGame = () => init({ level: START_LEVEL, score: 0 });
+const continueGame = () => init(checkpoint);
+
+// starts playing from a level, with full hearts and starting ammo
+function init(from) {
   layout();
   ship = { x: W / 2, y: H * 0.8, r: SHIP_R, safe: SAFE_SECONDS };
   asteroids = [];
@@ -272,6 +313,8 @@ function init() {
   shots = [];
   lasers = [];
   crates = [];
+  hearts = [];
+  heartTimer = HEART_SECONDS / 2;
   coins = [];
   tokensFound = 0;
   spikeTimer = 0;
@@ -281,12 +324,13 @@ function init() {
   crateTimer = 3;
   sparks = [];
   held.clear();
-  score = 0;
+  score = from.score;
   lives = maxLives();
   elapsed = 0;
   asteroidTimer = 0.6;
   monsterTimer = 4;
-  level = START_LEVEL - 1;
+  level = from.level - 1;
+  firstLevel = from.level;
   newKinds = [];
   boss = null;
   updateScoreboard();
@@ -302,10 +346,10 @@ function updateScoreboard() {
   scoreEl.textContent = score;
   bestEl.textContent = best;
   // two short rows once there are more than six
-  const hearts = [...Array(lives).fill("❤️"), ...Array(maxLives() - lives).fill("🖤")];
-  const perRow = hearts.length > 6 ? Math.ceil(hearts.length / 2) : 6;
-  livesEl.textContent = [hearts.slice(0, perRow), hearts.slice(perRow)].map((h) => h.join("")).join("\n").trim();
-  livesEl.classList.toggle("many", hearts.length > 6);
+  const icons = [...Array(lives).fill("❤️"), ...Array(maxLives() - lives).fill("🖤")];
+  const perRow = icons.length > 6 ? Math.ceil(icons.length / 2) : 6;
+  livesEl.textContent = [icons.slice(0, perRow), icons.slice(perRow)].map((h) => h.join("")).join("\n").trim();
+  livesEl.classList.toggle("many", icons.length > 6);
   livesEl.setAttribute("aria-label", `${lives} of ${maxLives()} lives left`);
 }
 
@@ -354,7 +398,7 @@ function startLevel() {
   level += 1;
   oldBackdrop = backdrop;
   backdrop = paintBackground(level, W, H, BOSS_EVERY);
-  backdropFade = level === START_LEVEL ? 0 : BACKDROP_SECONDS;
+  backdropFade = level === firstLevel ? 0 : BACKDROP_SECONDS;
   levelTime = 0;
   bannerTime = BANNER_SECONDS;
   newKinds.push(...kindsFirstSeenAt(level));
@@ -367,6 +411,7 @@ function startLevel() {
   } else {
     bannerText = level <= MAX_FORM ? "The monsters evolved!" : "Everything is faster!";
   }
+  reachCheckpoint();
 }
 
 function levelUp() {
@@ -801,6 +846,10 @@ function saveTokens() {
   localStorage.setItem("spaceTokens", String(tokens));
 }
 
+function addHeart(x, y) {
+  hearts.push({ x: clamp(x, 40, W - 40), y, r: 20, vx: 0, vy: 150 });
+}
+
 // big asteroids split in two, small ones are gone
 function breakAsteroid(a) {
   asteroids.splice(asteroids.indexOf(a), 1);
@@ -850,6 +899,7 @@ function damageMonster(m, power) {
   sound.play("boom");
   addScore(10);
   addCrate(m.x, m.y);
+  if (lives < maxLives() && Math.random() < MONSTER_HEART_CHANCE) addHeart(m.x - 50, m.y);
   dropTokens(clamp(m.x + 45, 24, W - 24), m.y, 1);
 }
 
@@ -994,6 +1044,15 @@ function update(dt) {
     }
   }
 
+  // hearts float in too, but only while some are missing
+  if (lives < maxLives() && hearts.length === 0) {
+    heartTimer -= dt;
+    if (heartTimer <= 0) {
+      addHeart(rand(0, W), -20);
+      heartTimer = boss ? BOSS_HEART_SECONDS : HEART_SECONDS;
+    }
+  }
+
   for (const a of asteroids) {
     move(a, dt);
     a.angle += a.spin * dt;
@@ -1059,6 +1118,17 @@ function update(dt) {
   }
   crates = crates.filter((c) => !c.taken && c.y < H + 30);
 
+  for (const h of hearts) {
+    move(h, dt);
+    h.taken = Math.hypot(h.x - ship.x, h.y - ship.y) < h.r + 38;
+    if (h.taken) {
+      lives = Math.min(maxLives(), lives + 1);
+      updateScoreboard();
+      sound.play("heart");
+    }
+  }
+  hearts = hearts.filter((h) => !h.taken && h.y < H + 30);
+
   for (const c of coins) {
     move(c, dt);
     c.taken = Math.hypot(c.x - ship.x, c.y - ship.y) < c.r + 38;
@@ -1113,6 +1183,7 @@ function gameOver() {
   const seconds = Math.floor(elapsed);
   overlayMsg.textContent = `You reached level ${level}, scored ${score}, and survived ${seconds} second${seconds === 1 ? "" : "s"}. You found ${tokensFound} token${tokensFound === 1 ? "" : "s"}.`;
   showTokens();
+  showContinue();
   overlay.classList.add("show");
 }
 
@@ -1563,6 +1634,27 @@ function drawBossHealth(b) {
   for (const mark of [0.33, 0.66]) ctx.fillRect(x + width * mark - 1.5, y, 3, 20);
 }
 
+function drawHeart(h) {
+  ctx.globalAlpha = 0.3 + Math.sin(elapsed * 8) * 0.12;
+  dot(h.x, h.y, h.r * 1.7, "#ff4d6d");
+  ctx.globalAlpha = 1;
+  ctx.save();
+  ctx.translate(h.x, h.y);
+  const beat = 1 + Math.sin(elapsed * 8) * 0.08;
+  ctx.scale(beat, beat);
+  ctx.fillStyle = "#ff1744";
+  ctx.strokeStyle = "#fff";
+  ctx.lineWidth = 3;
+  ctx.lineJoin = "round";
+  ctx.beginPath();
+  ctx.moveTo(0, 18);
+  ctx.bezierCurveTo(-26, 0, -18, -20, 0, -8);
+  ctx.bezierCurveTo(18, -20, 26, 0, 0, 18);
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+}
+
 function drawLaser(l) {
   ctx.fillStyle = l.power > 1 ? "rgba(255, 77, 109, 0.6)" : "rgba(255, 214, 10, 0.35)";
   ctx.fillRect(l.x - 5, l.y - 16, 10, 32);
@@ -1648,6 +1740,11 @@ function drawLevel() {
     ctx.fillStyle = "#fff";
     ctx.font = "700 26px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
     ctx.fillText(bannerText, W / 2, H * 0.45 + 42);
+  }
+  if (bannerNote) {
+    ctx.fillStyle = "#80ed99";
+    ctx.font = "700 24px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+    ctx.fillText(bannerNote, W / 2, H * 0.45 + 78);
   }
   ctx.globalAlpha = 1;
 }
@@ -1884,6 +1981,7 @@ function draw() {
     drawBeams(boss);
   }
   crates.forEach(drawCrate);
+  hearts.forEach(drawHeart);
   for (const c of coins) drawCoin(c.x, c.y, c.r, 0.5 + 0.5 * Math.abs(Math.cos(elapsed * 4 + c.x)));
   lasers.forEach(drawLaser);
   shots.forEach(drawShot);
@@ -2129,10 +2227,16 @@ const GIFTS = { grayson: "cat" };
 function giveGift() {
   const name = username.toLowerCase();
   const id = Object.hasOwn(GIFTS, name) ? GIFTS[name] : null;
-  if (!id || hasPilot(id)) return;
-  boughtPilots.push(id);
-  localStorage.setItem("spacePilots", JSON.stringify(boughtPilots));
-  document.getElementById("gift").textContent = `🎁 A gift for ${username}: the ${PILOTS[id].name} pilot!`;
+  // the message shows once per gift, on the start screen and in the inventory
+  if (!id || localStorage.getItem("spaceGiftSeen") === id) return;
+  if (!hasPilot(id)) {
+    boughtPilots.push(id);
+    localStorage.setItem("spacePilots", JSON.stringify(boughtPilots));
+  }
+  localStorage.setItem("spaceGiftSeen", id);
+  for (const note of document.querySelectorAll(".gift")) {
+    note.textContent = `🎁 A gift from Claude for ${username}: the ${PILOTS[id].name} pilot!`;
+  }
   sound.play("buy");
   if (!inventory.hidden) showInventory();
 }
@@ -2231,7 +2335,8 @@ window.addEventListener("keydown", (e) => {
   // Enter plays again. The button isn't focused for you, because a player still
   // hammering Space when the game ends would restart it by accident.
   if (e.key === "Enter" && !e.repeat && overlay.classList.contains("show") && upgradesPanel.hidden && shop.hidden && inventory.hidden && e.target === document.body) {
-    init();
+    if (checkpoint) continueGame();
+    else newGame();
     return;
   }
   const dir = keyDir(e);
@@ -2344,10 +2449,17 @@ document.getElementById("shop-done").addEventListener("click", () => {
 });
 showTokens();
 
-restartBtn.addEventListener("click", init);
+for (const button of document.querySelectorAll(".continue")) {
+  button.addEventListener("click", () => {
+    startOverlay.classList.add("hide");
+    continueGame();
+  });
+}
+showContinue();
+restartBtn.addEventListener("click", newGame);
 startBtn.addEventListener("click", () => {
   startOverlay.classList.add("hide");
-  init();
+  newGame();
 });
 
 window.addEventListener("resize", layout);

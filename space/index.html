@@ -152,12 +152,12 @@
         display: block;
       }
 
-      #gift {
+      .gift {
         color: #ffd60a;
         font-weight: 700;
       }
 
-      #gift:empty {
+      .gift:empty {
         display: none;
       }
 
@@ -610,6 +610,7 @@
           <h2 id="overlay-title">Game Over</h2>
           <p id="overlay-msg"></p>
           <div class="buttons">
+            <button class="continue" hidden></button>
             <button id="restart-btn">Play Again</button>
             <button class="secondary open-upgrades">Upgrades</button>
             <button class="secondary open-shop">Shop <span class="coin"></span> <span class="token-count">0</span></button>
@@ -620,9 +621,11 @@
           <div id="start-ship" role="img" aria-label="Your spaceship"></div>
           <h2>Grayson's Spaceship Adventure</h2>
           <p id="welcome"></p>
+          <p class="gift"></p>
           <p>Dodge or blast the asteroids and monsters. The monsters evolve every level, and a boss waits every 3 levels!</p>
-          <p class="how"><b>Fly:</b> arrow keys, WASD, or drag. <b>Shoot:</b> hold Space, or the FIRE button on touch screens. Ammo runs out, so grab the green crates.</p>
+          <p class="how"><b>Fly:</b> arrow keys, WASD, or drag. <b>Shoot:</b> hold Space, or the FIRE button on touch screens. Ammo runs out, so grab the green crates. Hearts give back lives.</p>
           <div class="buttons">
+            <button class="continue" hidden></button>
             <button id="start-btn">Start Game</button>
             <button class="secondary open-upgrades">Upgrades</button>
             <button class="secondary open-shop">Shop <span class="coin"></span> <span class="token-count">0</span></button>
@@ -658,7 +661,7 @@
             <label for="name-input">Username:</label>
             <input id="name-input" type="text" autocomplete="off" spellcheck="false" placeholder="Type a name">
           </form>
-          <p id="gift" role="status"></p>
+          <p class="gift" role="status"></p>
           <p><span class="coin"></span> <b class="token-count">0</b> tokens</p>
           <div id="inventory-stats"></div>
           <h3>Pilots</h3>
@@ -670,10 +673,10 @@
       </div>
     </div>
 
-    <script src="sound.js?v=5"></script>
+    <script src="sound.js?v=6"></script>
     <script src="backgrounds.js?v=3"></script>
     <script src="skins.js?v=8"></script>
     <script src="pilots.js?v=3"></script>
-    <script src="space.js?v=25"></script>
+    <script src="space.js?v=26"></script>
   </body>
 </html>
