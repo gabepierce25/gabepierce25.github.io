@@ -1137,19 +1137,6 @@ function spawnAsteroid() {
   addAsteroid(x, -r * 1.2, r, rand(-40, 40), vy, iron);
 }
 
-// On touch screens the ship shoots by itself while a finger is down, but only
-// when something worth hitting is lined up, so it doesn't waste ammo.
-function autoFire() {
-  if (!drag || !drag.touch || ammo === 0) return false;
-  const linedUp = (t, range) =>
-    t.y < ship.y - 30 && ship.y - t.y < range && Math.abs(t.x - ship.x) < t.r + 16;
-  return (
-    (boss && linedUp(boss, H)) ||
-    monsters.some((m) => linedUp(m, H)) ||
-    asteroids.some((a) => !a.iron && !a.bounced && linedUp(a, 340))
-  );
-}
-
 function fire() {
   reload = FIRE_SECONDS;
   if (ammo === 0) {
@@ -1162,7 +1149,7 @@ function fire() {
   const power = owned.guns === 3 ? 2 : 1;
   for (const side of barrels) {
     const vx = barrels.length === 3 ? side * 4 : 0;
-    lasers.push({ x: ship.x + side, y: ship.y - 40 + Math.abs(side), r: drag && drag.touch ? 13 : 6, vx, vy: -800, power });
+    lasers.push({ x: ship.x + side, y: ship.y - 40 + Math.abs(side), r: drag && drag.touch ? 9 : 6, vx, vy: -800, power });
   }
   sound.play("laser");
 }
@@ -1369,7 +1356,7 @@ function update(dt) {
   placeShip(ship.x + dx * speed * dt, ship.y + dy * speed * dt);
   ship.safe = Math.max(0, ship.safe - dt);
   reload = Math.max(0, reload - dt);
-  if (reload === 0 && (held.has("fire") || autoFire())) fire();
+  if (reload === 0 && held.has("fire")) fire();
 
   updateTrail(dt);
 
@@ -2842,6 +2829,7 @@ const GIFTS = {
     { id: "tokens-100", tokens: 100 },
     { id: "cyclops", pilot: "cyclops" },
     { id: "flower", pilot: "flower" },
+    { id: "alien", pilot: "alien" },
   ],
 };
 function savedList(key) {
@@ -3049,12 +3037,20 @@ window.addEventListener("blur", () => held.clear());
 
 // Drag anywhere, even beside the board: the ship moves with the finger, not
 // under it, and a bit further than the finger so small thumb moves are enough.
-// While a finger is down the ship also shoots by itself (see autoFire).
+// A second finger anywhere shoots, the same as the FIRE button.
 const TOUCH_SPEED = 1.7;
 const MOUSE_SPEED = 1.25;
 let drag = null;
+let fireFinger = null;
 boardArea.addEventListener("pointerdown", (e) => {
-  if (drag || !running || e.target.closest("button")) return;
+  if (!running || e.target.closest("button")) return;
+  if (drag) {
+    if (e.pointerType === "touch" && fireFinger === null) {
+      fireFinger = e.pointerId;
+      held.add("fire");
+    }
+    return;
+  }
   drag = { id: e.pointerId, x: e.clientX, y: e.clientY, touch: e.pointerType === "touch" };
   boardArea.setPointerCapture(e.pointerId);
 });
@@ -3069,6 +3065,10 @@ boardArea.addEventListener("pointermove", (e) => {
 });
 const endDrag = (e) => {
   if (drag && e.pointerId === drag.id) drag = null;
+  if (e.pointerId === fireFinger) {
+    fireFinger = null;
+    held.delete("fire");
+  }
 };
 for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
   boardArea.addEventListener(type, endDrag);
