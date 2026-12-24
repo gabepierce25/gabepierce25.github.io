@@ -34,6 +34,8 @@ const BEAM_WIDTH = 26;
 const testLevel = Number(new URLSearchParams(location.search).get("level")) || 0;
 const START_LEVEL = testLevel ? Math.min(50, Math.max(1, Math.floor(testLevel))) : 1;
 const SHOT_R = 7;
+const IRON_LEVEL = 4; // iron meteors come from this level, or sooner if the ship has spikes
+const IRON_ARMOR = 8; // laser hits to break one; spikes do nothing
 const TOKEN_CHANCE = 0.3; // that a shot asteroid drops a token (monsters always do)
 const BOSS_TOKENS = 10;
 const START_AMMO = 20;
@@ -277,6 +279,17 @@ function difficulty() {
   return Math.min(1, (level - 1) / (HARDEST_LEVEL - 1));
 }
 
+// More asteroids for stronger ships, and more every level past 5, so upgrading
+// doesn't make the game easy. A basic ship on early levels isn't affected.
+function meteorRate() {
+  return tuning() * (1 + owned.ship * 0.07) * Math.min(1.5, 1 + 0.05 * Math.max(0, level - 5));
+}
+
+function ironChance() {
+  if (owned.ship === 0 && level < IRON_LEVEL) return 0;
+  return Math.min(0.35, 0.08 + owned.ship * 0.02 + level * 0.01);
+}
+
 // how often things spawn and shoot
 function tuning() {
   return LEVEL_TUNING[level] || 1;
@@ -402,7 +415,7 @@ function updateSpikes(dt) {
   if (spikeTimer > 0) return;
   const reach = spikeReach(power);
   const inReach = (t) => Math.hypot(t.x - ship.x, t.y - ship.y) < t.r + reach;
-  const meteor = asteroids.find((a) => !a.bounced && inReach(a));
+  const meteor = asteroids.find((a) => !a.iron && !a.bounced && inReach(a));
   const shot = !meteor && power >= BLOCK_SHOTS_AT && shots.find(inReach);
   if (meteor && power >= SMASH_AT) {
     breakAsteroid(meteor, true);
@@ -489,7 +502,7 @@ function damageBoss(x, y, power) {
   bannerText = "Boss defeated!";
 }
 
-function addAsteroid(x, y, r, vx, vy) {
+function addAsteroid(x, y, r, vx, vy, iron = false) {
   const points = Array.from({ length: 11 }, (_, i) => {
     const angle = (i / 11) * Math.PI * 2;
     const dist = r * rand(0.82, 1.12);
@@ -504,15 +517,18 @@ function addAsteroid(x, y, r, vx, vy) {
     angle: rand(0, Math.PI * 2),
     spin: rand(-1.8, 1.8),
     points,
+    iron,
+    armor: IRON_ARMOR,
   });
 }
 
 function spawnAsteroid() {
-  const r = rand(16, 44);
+  const iron = Math.random() < ironChance();
+  const r = iron ? rand(26, 40) : rand(16, 44);
   // some are aimed at the ship, so sitting still in a corner doesn't work
   const x = Math.random() < 0.3 ? ship.x : rand(0, W);
   const vy = rand(150, 240) * lerp(1, 1.6, difficulty()) * speedScale();
-  addAsteroid(x, -r * 1.2, r, rand(-40, 40), vy);
+  addAsteroid(x, -r * 1.2, r, rand(-40, 40), vy, iron);
 }
 
 function fire() {
@@ -556,6 +572,13 @@ function saveTokens() {
 // big asteroids split in two, small ones are gone
 function breakAsteroid(a, completely) {
   asteroids.splice(asteroids.indexOf(a), 1);
+  if (a.iron) {
+    burst(a.x, a.y, "#ff5400");
+    sound.play("boom");
+    addScore(10);
+    dropTokens(a.x, a.y, 3);
+    return;
+  }
   burst(a.x, a.y, "#c9b8a8");
   sound.play("crack");
   addScore(2);
@@ -564,6 +587,18 @@ function breakAsteroid(a, completely) {
   for (const side of [-1, 1]) {
     addAsteroid(a.x + side * a.r * 0.5, a.y, a.r * 0.58, side * rand(70, 120), a.vy * 0.9);
   }
+}
+
+function shootAsteroid(a, power) {
+  if (a.iron) {
+    a.armor -= power;
+    if (a.armor > 0) {
+      burst(a.x, a.y + a.r, "#ff9e00");
+      sound.play("clang");
+      return;
+    }
+  }
+  breakAsteroid(a);
 }
 
 // every evolution makes them tougher
@@ -697,7 +732,7 @@ function update(dt) {
   asteroidTimer -= dt;
   if (asteroidTimer <= 0) {
     spawnAsteroid();
-    asteroidTimer = lerp(0.9, 0.45, hard) * rand(0.7, 1.3) * (800 / W) ** 0.8 * (boss ? 2 : 1) / tuning();
+    asteroidTimer = lerp(0.9, 0.45, hard) * rand(0.7, 1.3) * (800 / W) ** 0.8 * (boss ? 2 : 1) / meteorRate();
   }
   if (!boss) monsterTimer -= dt;
   if (monsterTimer <= 0) {
@@ -760,7 +795,7 @@ function update(dt) {
     const hitBoss = !m && boss && touching(boss, laser);
     const a = !m && !hitBoss && asteroids.find((t) => touching(t, laser));
     if (m) damageMonster(m, laser.power);
-    if (a) breakAsteroid(a);
+    if (a) shootAsteroid(a, laser.power);
     if (hitBoss) damageBoss(laser.x, laser.y, laser.power);
     laser.used = Boolean(m || hitBoss || a);
   }
@@ -865,11 +900,29 @@ function drawAsteroid(a) {
   ctx.beginPath();
   for (const p of a.points) ctx.lineTo(p.x, p.y);
   ctx.closePath();
-  ctx.fillStyle = "#8d7b6c";
+  ctx.fillStyle = a.iron ? "#2b2d42" : "#8d7b6c";
   ctx.fill();
-  ctx.lineWidth = 3;
-  ctx.strokeStyle = "#5c4f45";
+  ctx.lineWidth = a.iron ? 4 : 3;
+  ctx.strokeStyle = a.iron ? "#ff5400" : "#5c4f45";
   ctx.stroke();
+  if (a.iron) {
+    // molten cracks, brighter as the armor goes
+    ctx.lineWidth = 2 + (1 - a.armor / IRON_ARMOR) * 4;
+    ctx.strokeStyle = "#ff9e00";
+    ctx.beginPath();
+    for (const [x, y, x2, y2, x3, y3] of [
+      [-0.7, -0.3, -0.15, -0.1, 0.1, -0.65],
+      [-0.15, -0.1, 0.15, 0.35, 0.7, 0.25],
+      [0.15, 0.35, -0.1, 0.5, -0.25, 0.8],
+    ]) {
+      ctx.moveTo(x * a.r, y * a.r);
+      ctx.lineTo(x2 * a.r, y2 * a.r);
+      ctx.lineTo(x3 * a.r, y3 * a.r);
+    }
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
   ctx.fillStyle = "#6f6055";
   for (const [x, y, r] of [[-0.35, -0.25, 0.22], [0.35, 0.1, 0.17], [-0.1, 0.45, 0.13]]) {
     ctx.beginPath();
@@ -1248,7 +1301,20 @@ function paintSpikes(g, version, time, ready) {
 
 // draws a ship at 0, 0 on any canvas
 function paintShip(g, version, guns, time, spikesReady = 1) {
-  if (version > 0) paintSpikes(g, version, time, spikesReady);
+  if (version > 0) {
+    // a menacing glow that grows with every level
+    const glow = version >= BLOCK_SHOTS_AT ? "#00b4d8" : version >= SMASH_AT ? "#ff5400" : "#ff1744";
+    const alpha = g.globalAlpha;
+    g.globalAlpha = alpha * (0.05 + version * 0.012);
+    g.fillStyle = glow;
+    for (const part of [1.08, 0.85, 0.65]) {
+      g.beginPath();
+      g.arc(0, 0, spikeReach(version) * part, 0, Math.PI * 2);
+      g.fill();
+    }
+    g.globalAlpha = alpha;
+    paintSpikes(g, version, time, spikesReady);
+  }
   const { body, wings, size, fins, stripe, engines } = SHIPS[version];
   const poly = (color, ...points) => {
     g.fillStyle = color;
@@ -1275,12 +1341,30 @@ function paintShip(g, version, guns, time, spikesReady = 1) {
     }
   }
 
+  const mean = version > 0; // upgraded ships are built to look dangerous
   for (const side of [-1, 1]) {
-    poly(wings, [side * 16, 2], [side * 32, 28], [side * 12, 24]);
+    if (mean) {
+      // jagged wings with a claw that points forward, longer every level
+      const claw = version * 1.4;
+      poly(
+        wings,
+        [side * 14, -6],
+        [side * 27, 2],
+        [side * (33 + claw * 0.5), -16 - claw],
+        [side * (36 + claw * 0.5), 14],
+        [side * 30, 13],
+        [side * 34, 31],
+        [side * 24, 24],
+        [side * 20, 34],
+        [side * 11, 24]
+      );
+    } else {
+      poly(wings, [side * 16, 2], [side * 32, 28], [side * 12, 24]);
+    }
     // small upper fins
-    if (fins) poly(wings, [side * 12, -20], [side * 27, -4], [side * 14, -4]);
+    if (fins) poly(wings, [side * 10, -24], [side * 24, -17], [side * 14, -8]);
     if (engines) {
-      g.fillStyle = "#6c757d";
+      g.fillStyle = "#495057";
       g.fillRect(side * 23 - 5, 10, 10, 18);
     }
     // extra gun barrels
@@ -1290,21 +1374,41 @@ function paintShip(g, version, guns, time, spikesReady = 1) {
     }
   }
 
-  g.fillStyle = body;
-  g.beginPath();
-  g.moveTo(0, -42);
-  g.quadraticCurveTo(24, -16, 19, 18);
-  g.lineTo(12, 30);
-  g.lineTo(-12, 30);
-  g.lineTo(-19, 18);
-  g.quadraticCurveTo(-24, -16, 0, -42);
-  g.fill();
-  if (stripe) {
-    // nose cone and a band along the bottom
-    poly(stripe, [0, -42], [9, -28], [-9, -28]);
-    poly(stripe, [-18, 20], [18, 20], [15, 25], [-15, 25]);
+  if (mean) {
+    // a sharp hull, with one side in shadow
+    const nose = -43 - version * 1.3;
+    const right = [[0, nose], [9, -26], [19, -2], [19, 18], [11, 31], [0, 27]];
+    poly(body, ...right, ...right.map(([x, y]) => [-x, y]).reverse());
+    poly("rgba(0, 0, 0, 0.28)", ...right);
+    if (stripe) poly(stripe, [0, nose], [6, -31], [0, -28], [-6, -31]);
+    for (const side of [-1, 1]) {
+      // glowing eyes
+      poly("#ff1744", [side * 2.5, -20], [side * 11, -26], [side * 9.5, -18.5]);
+      poly("#ffe066", [side * 4.5, -20.5], [side * 8.5, -23.3], [side * 8, -20]);
+    }
+    // shark teeth
+    poly("#14060a", [-18, 17], [18, 17], [12, 29], [-12, 29]);
+    for (let i = 0; i < 6; i++) {
+      const x = -15 + i * 5;
+      poly("#fff", [x, 17], [x + 5, 17], [x + 2.5, 23.5]);
+      if (i > 0) poly("#fff", [x - 2, 29], [x + 2, 29], [x, 23.5]);
+    }
+  } else {
+    g.fillStyle = body;
+    g.beginPath();
+    g.moveTo(0, -42);
+    g.quadraticCurveTo(24, -16, 19, 18);
+    g.lineTo(12, 30);
+    g.lineTo(-12, 30);
+    g.lineTo(-19, 18);
+    g.quadraticCurveTo(-24, -16, 0, -42);
+    g.fill();
   }
 
+  if (mean) {
+    // smaller window, and a pilot who means business
+    g.scale(0.78, 0.78);
+  }
   // astronaut in the window
   disc(0, 0, 18.5, "#e85d04");
   disc(0, 0, 15.5, "#fff3b0");
@@ -1318,6 +1422,15 @@ function paintShip(g, version, guns, time, spikesReady = 1) {
   g.beginPath();
   g.arc(0, 0, 5, Math.PI * 0.15, Math.PI * 0.85);
   g.stroke();
+  if (mean) {
+    g.lineWidth = 2;
+    for (const side of [-1, 1]) {
+      g.beginPath();
+      g.moveTo(side * 1.5, -3.5);
+      g.lineTo(side * 6.5, -6.5);
+      g.stroke();
+    }
+  }
   g.restore();
 }
 
