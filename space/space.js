@@ -22,9 +22,9 @@ const HARDEST_LEVEL = 6; // speeds and spawn rates reach full difficulty here
 // above 1 is harder; levels not listed are 1.
 const LEVEL_TUNING = { 1: 0.75, 2: 0.75, 3: 0.8, 4: 1.12, 5: 1.12 };
 const CHECKPOINT_EVERY = 2; // levels
-const HEART_SECONDS = 16; // between hearts floating in while you're hurt
-const BOSS_HEART_SECONDS = 25; // slower in boss fights
-const MONSTER_HEART_CHANCE = 0.12; // that a killed monster drops one
+const HEART_SECONDS = 9; // between hearts floating in while you're hurt
+const BOSS_HEART_SECONDS = 15; // slower in boss fights
+const MONSTER_HEART_CHANCE = 0.25; // that a killed monster drops one
 const MAX_FORM = 5; // monsters evolve once per level, up to this form
 const BANNER_SECONDS = 2.2;
 const BACKDROP_SECONDS = 1.5; // fade from one level's background to the next
@@ -235,6 +235,17 @@ function pilotFor(version) {
   return pilot || (version > 0 ? "cool" : "smiley");
 }
 
+const trails = { owned: ["none"], using: "none" };
+try {
+  const saved = JSON.parse(localStorage.getItem("spaceTrails")) || {};
+  for (const id of saved.owned || []) {
+    if (Object.hasOwn(TRAILS, id) && !trails.owned.includes(id)) trails.owned.push(id);
+  }
+  if (trails.owned.includes(saved.using)) trails.using = saved.using;
+} catch {
+  // unreadable save: no trail
+}
+
 const maxLives = () => START_LIVES + owned.ship;
 // most of the speed comes from the first three ships
 const shipSpeed = () => SHIP_SPEED * (1 + Math.min(3, owned.ship) * 0.1 + Math.max(0, owned.ship - 3) * 0.02);
@@ -245,6 +256,7 @@ const maxAmmo = () => MAX_AMMO + owned.ammo * 10;
 const held = new Set();
 let ship, asteroids, monsters, shots, lasers, crates, hearts, heartTimer, coins, sparks, tokensFound, spikeTimer;
 let score, lives, elapsed, asteroidTimer, monsterTimer, lastFrame;
+let trailPoints = [], trailBits = [];
 let level, levelTime, bannerTime, bannerText, bannerNote, firstLevel, newKinds, ammo, reload, crateTimer, boss;
 let backdrop, oldBackdrop, backdropFade = 0, shakeTime = 0;
 let best = Number(localStorage.getItem("spaceBest") || 0);
@@ -319,6 +331,8 @@ function init(from) {
   tokensFound = 0;
   spikeTimer = 0;
   shakeTime = 0;
+  trailPoints = [];
+  trailBits = [];
   ammo = START_AMMO + owned.ammo * 5;
   reload = 0;
   crateTimer = 3;
@@ -515,6 +529,66 @@ function turnAim(b, maxTurn) {
   const eye = eyeOf(b);
   const want = Math.atan2(ship.y - eye.y, ship.x - eye.x);
   b.aim += clamp(want - b.aim, -maxTurn, maxTurn);
+}
+
+// ---------- trails ----------
+
+function updateTrail(dt) {
+  const trail = TRAILS[trails.using];
+  const x = ship.x;
+  const y = ship.y + 26 * SHIPS[owned.ship].size;
+  if (trail.ribbon) {
+    for (const p of trailPoints) p.y += 330 * dt;
+    trailPoints.unshift({ x, y });
+    // long enough to see, short enough to stay out of the way
+    trailPoints = trailPoints.filter((p, i) => i < 55 && p.y < H + 30);
+  }
+  if (trail.spawn && Math.random() < trail.rate * dt) {
+    const bit = trail.spawn();
+    trailBits.push({ ...bit, x: x + rand(-7, 7), y, total: bit.life });
+  }
+  for (const bit of trailBits) {
+    move(bit, dt);
+    bit.life -= dt;
+  }
+  trailBits = trailBits.filter((bit) => bit.life > 0);
+}
+
+function paintTrail(g, trail, points, bits, time) {
+  g.save();
+  if (trail.ribbon && points.length > 1) trail.ribbon(g, points, time);
+  g.restore();
+  for (const bit of bits) {
+    g.save();
+    g.translate(bit.x, bit.y);
+    trail.draw(g, bit, bit.life / bit.total);
+    g.restore();
+  }
+}
+
+// a still picture of a trail streaming down from a little ship
+function trailPicture(id) {
+  const trail = TRAILS[id];
+  const picture = document.createElement("canvas");
+  picture.width = 200;
+  picture.height = 200;
+  const g = picture.getContext("2d");
+  g.translate(100, 52);
+  const wave = (y) => Math.sin(y * 0.035) * 16;
+  const points = Array.from({ length: 28 }, (_, i) => ({ x: wave(i * 5), y: 26 + i * 5 }));
+  const bits = [];
+  if (trail.spawn) {
+    for (let i = 0; i < 20; i++) {
+      const bit = trail.spawn();
+      const age = i / 20;
+      const y = age * 130;
+      bits.push({ ...bit, total: bit.life, life: bit.life * (1 - age), x: wave(y) + bit.vx * age * 0.6, y: 26 + y });
+    }
+  }
+  paintTrail(g, trail, points, bits.reverse(), 0.3);
+  g.scale(0.9, 0.9);
+  paintShip(g, 0, 0, 0, 1, "classic");
+  return picture;
 }
 
 // ---------- spikes ----------
@@ -1010,6 +1084,8 @@ function update(dt) {
   ship.safe = Math.max(0, ship.safe - dt);
   reload = Math.max(0, reload - dt);
   if (held.has("fire") && reload === 0) fire();
+
+  updateTrail(dt);
 
   // a legendary skin leaves glitter behind
   if (SKINS[skins.wearing].legendary && Math.random() < dt * 40) {
@@ -1985,7 +2061,10 @@ function draw() {
   for (const c of coins) drawCoin(c.x, c.y, c.r, 0.5 + 0.5 * Math.abs(Math.cos(elapsed * 4 + c.x)));
   lasers.forEach(drawLaser);
   shots.forEach(drawShot);
-  if (lives > 0) drawShip();
+  if (lives > 0) {
+    paintTrail(ctx, TRAILS[trails.using], trailPoints, trailBits, elapsed);
+    drawShip();
+  }
   for (const s of sparks) {
     ctx.globalAlpha = Math.min(1, s.life * 2);
     ctx.fillStyle = s.color;
@@ -2123,6 +2202,54 @@ function skinCard(id) {
     card.append(limit);
   }
   card.append(button);
+  return card;
+}
+
+// ---------- trail shop ----------
+
+function showTrails() {
+  const all = Object.keys(TRAILS).filter((id) => id !== "none");
+  const have = all.filter((id) => trails.owned.includes(id));
+  document.getElementById("trail-count").textContent = `${have.length} of ${all.length}`;
+  document.getElementById("trail-cards").replaceChildren(...Object.keys(TRAILS).map(trailCard));
+}
+
+function trailCard(id) {
+  const { name, cost } = TRAILS[id];
+  const using = trails.using === id;
+  const card = document.createElement("div");
+  card.className = using ? "skin-card trail-card wearing" : "skin-card trail-card";
+  const title = document.createElement("b");
+  title.textContent = name;
+  const button = document.createElement("button");
+  if (using) {
+    button.textContent = "Using";
+    button.disabled = true;
+  } else if (trails.owned.includes(id)) {
+    button.textContent = "Use";
+    button.setAttribute("aria-label", id === "none" ? "Use no trail" : `Use the ${name} trail`);
+  } else {
+    const coin = document.createElement("span");
+    coin.className = "coin";
+    button.append(coin, ` ${cost}`);
+    button.setAttribute("aria-label", `Buy the ${name} trail for ${cost} tokens`);
+    button.disabled = tokens < cost;
+  }
+  button.addEventListener("click", () => {
+    if (!trails.owned.includes(id)) {
+      if (tokens < cost) return;
+      tokens -= cost;
+      trails.owned.push(id);
+      saveTokens();
+      sound.play("buy");
+    }
+    trails.using = id;
+    trailPoints = [];
+    trailBits = [];
+    localStorage.setItem("spaceTrails", JSON.stringify(trails));
+    refreshShop();
+  });
+  card.append(trailPicture(id), title, button);
   return card;
 }
 
@@ -2292,6 +2419,9 @@ function showInventory() {
   document.getElementById("pilots").replaceChildren(
     ...Object.keys(PILOTS).filter(hasPilot).map(pilotButton)
   );
+  document.getElementById("inventory-trails").replaceChildren(
+    ...Object.keys(TRAILS).filter((id) => trails.owned.includes(id)).map(trailCard)
+  );
   // in shop order, only what you own
   const mine = Object.keys(SKINS).filter((id) => skins.owned.includes(id));
   document.getElementById("inventory-cards").replaceChildren(...mine.map(skinCard));
@@ -2338,6 +2468,7 @@ function refreshShop() {
   showShop();
   showSkins();
   showPilotShop();
+  showTrails();
 }
 
 function buyUpgrade(id) {

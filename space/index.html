@@ -227,7 +227,7 @@
       }
 
       #shop-tabs button {
-        min-width: 130px;
+        min-width: 96px;
         background: #1d2a4d;
         color: #fff;
       }
@@ -293,6 +293,8 @@
       }
 
       #pilot-cards,
+      #trail-cards,
+      #inventory-trails,
       #inventory-cards {
         display: flex;
         flex-wrap: wrap;
@@ -306,6 +308,15 @@
         width: 132px;
       }
 
+      .trail-card canvas {
+        width: 92px;
+        height: 92px;
+        border-radius: 8px;
+        background: #0b1024;
+      }
+
+      #trail-cards .skin-card,
+      #inventory-trails .skin-card,
       #pilot-cards .skin-card {
         width: 132px;
       }
@@ -644,6 +655,7 @@
           <div id="shop-tabs">
             <button type="button" data-section="ship-section" aria-pressed="true">Ship Skins</button>
             <button type="button" data-section="pilot-section" aria-pressed="false">Pilots</button>
+            <button type="button" data-section="trail-section" aria-pressed="false">Trails</button>
           </div>
           <div id="ship-section" class="shop-section">
             <h3>Skins (<span id="skin-count"></span>)</h3>
@@ -652,6 +664,10 @@
           <div id="pilot-section" class="shop-section" hidden>
             <h3>Pilots (<span id="pilot-count"></span>)</h3>
             <div id="pilot-cards"></div>
+          </div>
+          <div id="trail-section" class="shop-section" hidden>
+            <h3>Trails (<span id="trail-count"></span>)</h3>
+            <div id="trail-cards"></div>
           </div>
           <button id="shop-done">Done</button>
         </div>
@@ -668,6 +684,8 @@
           <div id="pilots"></div>
           <h3>Skins</h3>
           <div id="inventory-cards"></div>
+          <h3>Trails</h3>
+          <div id="inventory-trails"></div>
           <button id="inventory-done">Done</button>
         </div>
       </div>
@@ -677,6 +695,7 @@
     <script src="backgrounds.js?v=3"></script>
     <script src="skins.js?v=8"></script>
     <script src="pilots.js?v=3"></script>
-    <script src="space.js?v=27"></script>
+    <script src="trails.js?v=1"></script>
+    <script src="space.js?v=28"></script>
   </body>
 </html>
