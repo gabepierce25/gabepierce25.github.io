@@ -453,17 +453,28 @@ const PILOTS = (() => {
       },
     },
     cyclops: {
-      name: "Cyclops",
+      name: "Laser Cyclops",
       boss: "cyclops",
       draw(g) {
-        for (const side of [-1, 1]) poly(g, "#ffe8b0", [side * 7.8, -4], [side * 9.6, -12], [side * 3, -8.4]);
-        dot(g, 0, 0, 9.6, "#7209b7");
-        dot(g, 0, -1.8, 4.7, "#fff");
-        dot(g, 0, -1.5, 2.6, "#ff1744");
-        dot(g, 0, -1.5, 1.2);
-        dot(g, 1, -2.8, 0.8, "#fff");
-        curve(g, 0, 2.6, 4.2, 0.12, 0.88);
-        for (const side of [-1, 1]) poly(g, "#fff", [side * 3.2, 5], [side * 1.4, 5.8], [side * 2.4, 8]);
+        // spiky purple head with horns and a crown, like the boss
+        for (let i = 0; i < 12; i++) {
+          const at = (turn, dist) => [Math.cos(turn) * dist, Math.sin(turn) * dist];
+          const angle = (i / 12) * Math.PI * 2;
+          poly(g, "#5a0891", at(angle - 0.2, 8.6), at(angle, 12), at(angle + 0.2, 8.6));
+        }
+        for (const side of [-1, 1]) poly(g, "#ffe8b0", [side * 8.2, -4], [side * 10.8, -11.4], [side * 4, -8.2]);
+        dot(g, 0, 0, 9.4, "#7209b7");
+        poly(g, "#ffd60a", [-4.6, -7], [-5.4, -12], [-2.2, -9.4], [0, -13], [2.2, -9.4], [5.4, -12], [4.6, -7]);
+        curve(g, -1.6, 3.2, 3.6, 0.15, 0.8);
+        for (const x of [-3.4, -0.6]) poly(g, "#fff", [x - 0.9, 5.6], [x + 0.9, 5.6], [x, 7.8]);
+        // the laser, straight out of the eye
+        line(g, "rgba(255, 23, 68, 0.4)", 5.6, [0, -1.6], [10.6, 6.6]);
+        line(g, "#ff1744", 3.2, [0, -1.6], [10.8, 6.8]);
+        line(g, "#fff", 1.2, [0, -1.6], [10.8, 6.8]);
+        dot(g, 0, -1.6, 4.6, "#fff");
+        dot(g, 0, -1.6, 3.6, "#ff1744");
+        dot(g, 0, -1.6, 1.7, "#fff");
+        line(g, INK, 1.5, [-4.4, -6], [4.4, -6]);
       },
     },
   };
