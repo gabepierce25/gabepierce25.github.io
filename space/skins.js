@@ -173,7 +173,7 @@ const SKINS = (() => {
     // the top prize: galaxy in the middle, a diamond nose, gold, and a bit of checkered
     grayson: {
       name: "Grayson",
-      cost: 1000,
+      cost: 700,
       paint(g, time, body) {
         const sky = g.createLinearGradient(-20, -28, 20, 14);
         sky.addColorStop(0, "#10002b");
