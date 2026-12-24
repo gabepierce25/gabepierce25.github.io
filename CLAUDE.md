@@ -27,7 +27,7 @@ The domain `gabepierce.com` is registered with **Squarespace**, not GitHub or a 
 - `index.html` — the homepage: a menu with one card per game. Every page has its own favicon links and Open Graph / Twitter Card meta tags.
 - `snake/index.html`, `snake/snake.js` — Gabe Snake (was the homepage until the menu was added).
 - `space/index.html`, `space/space.js` — Grayson's Spaceship Adventure.
-- `golf/index.html`, `golf/course.js`, `golf/golf.js` — Gabe's Mini Golf.
+- `golf/index.html`, `golf/course.js`, `golf/golf.js` — Goofy Golf.
 - **Adding a game:** make a new folder with its own `index.html` + JS, reference shared images as `../assets/...`, include the "All games" back link, and add a card to the homepage.
 - Each game page loads its JS with a `?v=N` cache-busting query string — **bump this number any time that game's JS changes**. Without it, returning visitors' browsers can keep serving a stale cached copy of the JS against the new HTML, causing mismatched-version bugs (this happened once: an old cached JS referenced a removed leaderboard input field and threw mid-`init()`, leaving the board blank after clicking Start).
 - `assets/`
@@ -88,7 +88,7 @@ The domain `gabepierce.com` is registered with **Squarespace**, not GitHub or a 
 - After game over, Enter restarts but Space deliberately doesn't, so a player still firing doesn't skip the score screen.
 - Everything is drawn in canvas code, no image files. The pilot is a generic smiling astronaut, since there's no photo of Grayson. `paintShip` draws the ship in the game, the shop and the start screen. The homepage card has its own inline SVG copy of the starting ship (yellow, by request), so change that too if the starting ship changes.
 
-## Mini Golf details (`/golf/`)
+## Goofy Golf details (`/golf/`)
 
 - Meant to stay very simple: 9 holes, one control (drag back anywhere on the board, let go to putt).
 - `course.js` has the holes (`HOLES`) and ball physics, with no drawing, so it can be run in Node to check that holes are beatable. `golf.js` has input, drawing, sound and scoring. Each has its own `?v=N` to bump.
