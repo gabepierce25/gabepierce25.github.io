@@ -134,18 +134,30 @@ const MONSTERS = {
 };
 
 // Bought with tokens, kept between games. `next` says what each step adds.
-const UPGRADE_COSTS = [10, 25, 50];
 const UPGRADES = {
   ammo: {
     name: "Ammo crates",
+    costs: [10, 25, 50],
     next: Array(3).fill("+5 ammo per crate, and carry 10 more"),
   },
   ship: {
     name: "Spaceship",
-    next: ["Blue ship", "Red ship", "Giant green ship"].map((n) => `${n}: +1 heart, 10% faster`),
+    costs: [10, 25, 50, 80, 120, 170, 230, 300, 400],
+    next: [
+      "Blue ship: spikes that bounce meteors and stab monsters, +1 heart",
+      "Red ship: sharper spikes, +1 heart",
+      "Giant green ship: sharper spikes, +1 heart",
+      "Purple ship: spikes smash meteors to bits",
+      "Orange ship: longer, sharper spikes",
+      "Silver ship: longer, sharper spikes",
+      "Black ship: spikes block monster shots too",
+      "Pink ship: longer, sharper spikes",
+      "Golden mega ship: the ultimate spikes",
+    ],
   },
   guns: {
     name: "Guns",
+    costs: [10, 25, 50],
     next: ["Double lasers", "Triple lasers", "Power lasers: double damage"],
   },
 };
@@ -156,22 +168,41 @@ const SHIPS = [
   { body: "#3a86ff", wings: "#ffd60a", size: 1.08, fins: true },
   { body: "#e63946", wings: "#f8f9fa", size: 1.18, fins: true, stripe: "#f8f9fa" },
   { body: "#2dc653", wings: "#ffb703", size: 1.4, fins: true, stripe: "#ffb703", engines: true },
+  { body: "#9d4edd", wings: "#80ed99", size: 1.42, fins: true, stripe: "#80ed99", engines: true },
+  { body: "#fb8500", wings: "#3a86ff", size: 1.44, fins: true, stripe: "#3a86ff", engines: true },
+  { body: "#ced4da", wings: "#e63946", size: 1.47, fins: true, stripe: "#e63946", engines: true },
+  { body: "#343a40", wings: "#ff1744", size: 1.5, fins: true, stripe: "#ff1744", engines: true },
+  { body: "#ff4fa3", wings: "#f8f9fa", size: 1.54, fins: true, stripe: "#f8f9fa", engines: true },
+  { body: "#ffc300", wings: "#fff3b0", size: 1.65, fins: true, stripe: "#d00000", engines: true },
 ];
+
+// Spikes come with the first spaceship upgrade and improve with each one.
+// "Upgrades" here count from 0, so ship level 5 in the shop is 4 upgrades.
+const SMASH_AT = 4; // from here spikes destroy meteors instead of bouncing them
+const BLOCK_SHOTS_AT = 7; // from here they stop monster shots too
+const STAB_SECONDS = 0.4; // between stabs at the same monster
+const spikeReach = (upgrades) => SHIPS[upgrades].size * 30 + 16 + upgrades * 3.2;
+// after stopping something the spikes need a moment: 3.2 seconds, down to 0.5
+const spikeRecharge = () => lerp(3.2, 0.5, (owned.ship - 1) / 8);
 
 let tokens = Math.max(0, Math.floor(Number(localStorage.getItem("spaceTokens")) || 0));
 const owned = { ammo: 0, ship: 0, guns: 0 };
 try {
   const saved = JSON.parse(localStorage.getItem("spaceUpgrades")) || {};
-  for (const id in owned) owned[id] = clamp(Math.floor(Number(saved[id]) || 0), 0, 3);
+  for (const id in owned) owned[id] = clamp(Math.floor(Number(saved[id]) || 0), 0, UPGRADES[id].costs.length);
 } catch {
   // unreadable save: start without upgrades
 }
 
-const maxLives = () => START_LIVES + owned.ship;
+// hearts and most of the speed come from the first three ships
+const maxLives = () => START_LIVES + Math.min(3, owned.ship);
+const shipSpeed = () => SHIP_SPEED * (1 + Math.min(3, owned.ship) * 0.1 + Math.max(0, owned.ship - 3) * 0.02);
+// with spikes the ship may fly right up to the monsters to stab them
+const shipTop = () => (owned.ship > 0 ? 70 : SHIP_TOP);
 const maxAmmo = () => MAX_AMMO + owned.ammo * 10;
 
 const held = new Set();
-let ship, asteroids, monsters, shots, lasers, crates, coins, sparks, tokensFound;
+let ship, asteroids, monsters, shots, lasers, crates, coins, sparks, tokensFound, spikeTimer;
 let score, lives, elapsed, asteroidTimer, monsterTimer, lastFrame;
 let level, levelTime, bannerTime, bannerText, newKinds, ammo, reload, crateTimer, boss;
 let backdrop, oldBackdrop, backdropFade = 0;
@@ -206,6 +237,7 @@ function init() {
   crates = [];
   coins = [];
   tokensFound = 0;
+  spikeTimer = 0;
   ammo = START_AMMO + owned.ammo * 5;
   reload = 0;
   crateTimer = 3;
@@ -347,6 +379,50 @@ function turnAim(b, maxTurn) {
   b.aim += clamp(want - b.aim, -maxTurn, maxTurn);
 }
 
+// ---------- spikes ----------
+
+// true once a target has been stabbed, at most every STAB_SECONDS each
+function canStab(target, dt) {
+  target.stabWait = Math.max(0, (target.stabWait || 0) - dt);
+  const near = Math.hypot(target.x - ship.x, target.y - ship.y) < target.r + spikeReach(owned.ship);
+  if (!near || target.stabWait > 0) return false;
+  target.stabWait = STAB_SECONDS;
+  return true;
+}
+
+function updateSpikes(dt) {
+  const power = owned.ship;
+  if (power === 0) return;
+  for (const m of [...monsters]) if (canStab(m, dt)) damageMonster(m, power);
+  if (boss && canStab(boss, dt)) {
+    damageBoss((boss.x + ship.x) / 2, (boss.y + ship.y) / 2, Math.ceil(power / 2));
+  }
+
+  spikeTimer = Math.max(0, spikeTimer - dt);
+  if (spikeTimer > 0) return;
+  const reach = spikeReach(power);
+  const inReach = (t) => Math.hypot(t.x - ship.x, t.y - ship.y) < t.r + reach;
+  const meteor = asteroids.find((a) => !a.bounced && inReach(a));
+  const shot = !meteor && power >= BLOCK_SHOTS_AT && shots.find(inReach);
+  if (meteor && power >= SMASH_AT) {
+    breakAsteroid(meteor, true);
+  } else if (meteor) {
+    const away = Math.atan2(meteor.y - ship.y, meteor.x - ship.x);
+    const speed = Math.max(320, Math.hypot(meteor.vx, meteor.vy));
+    meteor.vx = Math.cos(away) * speed;
+    meteor.vy = Math.sin(away) * speed;
+    meteor.bounced = true;
+    burst(meteor.x - Math.cos(away) * meteor.r, meteor.y - Math.sin(away) * meteor.r, "#f8f9fa");
+  } else if (shot) {
+    shots.splice(shots.indexOf(shot), 1);
+    burst(shot.x, shot.y, shot.color);
+  }
+  if (meteor || shot) {
+    sound.play("clang");
+    spikeTimer = spikeRecharge();
+  }
+}
+
 function updateBoss(dt) {
   const b = boss;
   b.age += dt;
@@ -478,13 +554,13 @@ function saveTokens() {
 }
 
 // big asteroids split in two, small ones are gone
-function breakAsteroid(a) {
+function breakAsteroid(a, completely) {
   asteroids.splice(asteroids.indexOf(a), 1);
   burst(a.x, a.y, "#c9b8a8");
   sound.play("crack");
   addScore(2);
   if (Math.random() < TOKEN_CHANCE) dropTokens(a.x, a.y, 1);
-  if (a.r < 28) return;
+  if (completely || a.r < 28) return;
   for (const side of [-1, 1]) {
     addAsteroid(a.x + side * a.r * 0.5, a.y, a.r * 0.58, side * rand(70, 120), a.vy * 0.9);
   }
@@ -591,7 +667,7 @@ function move(thing, dt) {
 
 function placeShip(x, y) {
   ship.x = clamp(x, 32, W - 32);
-  ship.y = clamp(y, SHIP_TOP, H - 42);
+  ship.y = clamp(y, shipTop(), H - 42);
 }
 
 function update(dt) {
@@ -611,7 +687,7 @@ function update(dt) {
     dx *= Math.SQRT1_2;
     dy *= Math.SQRT1_2;
   }
-  const speed = SHIP_SPEED * (1 + owned.ship * 0.1);
+  const speed = shipSpeed();
   placeShip(ship.x + dx * speed * dt, ship.y + dy * speed * dt);
   ship.safe = Math.max(0, ship.safe - dt);
   reload = Math.max(0, reload - dt);
@@ -675,6 +751,8 @@ function update(dt) {
   }
   sparks = sparks.filter((s) => s.life > 0);
 
+  updateSpikes(dt);
+
   // your shots
   for (const laser of lasers) {
     move(laser, dt);
@@ -729,10 +807,12 @@ function update(dt) {
   // points for everything you got past
   const asteroidsLeft = asteroids.filter((a) => a.y < H + a.r * 1.2);
   const monstersLeft = monsters.filter((m) => m.age <= m.stay || m.y > -m.r * 2);
+  // bounced meteors can leave by any side
+  const onBoard = (a) => a.y > -90 && a.x > -90 && a.x < W + 90;
   const points =
     asteroids.length - asteroidsLeft.length + 5 * (monsters.length - monstersLeft.length);
   if (monstersLeft.length < monsters.length) sound.play("outlasted");
-  asteroids = asteroidsLeft;
+  asteroids = asteroidsLeft.filter((a) => !a.bounced || onBoard(a));
   monsters = monstersLeft;
   shots = shots.filter((s) => s.x > -20 && s.x < W + 20 && s.y > -20 && s.y < H + 20);
   if (points) addScore(points);
@@ -1139,8 +1219,36 @@ function drawLevel() {
   ctx.globalAlpha = 1;
 }
 
+// `ready` is 0 to 1: spikes pull in after stopping something, then grow back
+function paintSpikes(g, version, time, ready) {
+  const reach = spikeReach(version) * lerp(0.72, 1, ready);
+  const count = 9 + version;
+  const [color, edge] =
+    version >= BLOCK_SHOTS_AT ? ["#e0fbff", "#00e5ff"] : version >= SMASH_AT ? ["#ffe3c2", "#ff5400"] : ["#f1f3f5", "#868e96"];
+  g.save();
+  g.rotate(time * 0.7);
+  g.fillStyle = color;
+  g.strokeStyle = edge;
+  g.lineWidth = 2;
+  g.lineJoin = "round";
+  const base = 20 * SHIPS[version].size;
+  const half = Math.min(0.2, 2 / count);
+  for (let i = 0; i < count; i++) {
+    const angle = (i / count) * Math.PI * 2;
+    g.beginPath();
+    g.moveTo(Math.cos(angle - half) * base, Math.sin(angle - half) * base);
+    g.lineTo(Math.cos(angle) * reach, Math.sin(angle) * reach);
+    g.lineTo(Math.cos(angle + half) * base, Math.sin(angle + half) * base);
+    g.closePath();
+    g.fill();
+    g.stroke();
+  }
+  g.restore();
+}
+
 // draws a ship at 0, 0 on any canvas
-function paintShip(g, version, guns, time) {
+function paintShip(g, version, guns, time, spikesReady = 1) {
+  if (version > 0) paintSpikes(g, version, time, spikesReady);
   const { body, wings, size, fins, stripe, engines } = SHIPS[version];
   const poly = (color, ...points) => {
     g.fillStyle = color;
@@ -1218,7 +1326,8 @@ function drawShip() {
   ctx.translate(ship.x, ship.y);
   // see-through pulse while it can't be hit
   if (ship.safe > 0) ctx.globalAlpha = 0.55 + 0.3 * Math.sin(ship.safe * 14);
-  paintShip(ctx, owned.ship, owned.guns, elapsed);
+  const ready = spikeTimer > 0 ? 1 - spikeTimer / spikeRecharge() : 1;
+  paintShip(ctx, owned.ship, owned.guns, elapsed, ready);
   ctx.restore();
 }
 
@@ -1229,8 +1338,9 @@ function shipPicture(version, guns, height) {
   picture.height = 300;
   picture.style.height = `${height}px`;
   const g = picture.getContext("2d");
-  g.translate(120, 138);
-  g.scale(2.2, 2.2);
+  g.translate(120, version > 0 ? 150 : 138);
+  const scale = version > 0 ? 116 / spikeReach(version) : 2.2;
+  g.scale(scale, scale);
   paintShip(g, version, guns, 0);
   return picture;
 }
@@ -1280,7 +1390,7 @@ function showShop() {
   shopRows.replaceChildren(
     ...Object.entries(UPGRADES).map(([id, upgrade]) => {
       const have = owned[id];
-      const cost = UPGRADE_COSTS[have];
+      const cost = upgrade.costs[have];
       const row = document.createElement("div");
       row.className = "shop-row";
 
@@ -1289,9 +1399,13 @@ function showShop() {
       name.textContent = `${upgrade.name} `;
       const stars = document.createElement("span");
       stars.className = "stars";
-      stars.textContent = "★".repeat(have) + "☆".repeat(UPGRADE_COSTS.length - have);
-      stars.setAttribute("aria-label", `${have} of ${UPGRADE_COSTS.length} bought`);
-      stars.setAttribute("role", "img");
+      if (id === "ship") {
+        stars.textContent = `Level ${have + 1} of ${SHIPS.length}`;
+      } else {
+        stars.textContent = "★".repeat(have) + "☆".repeat(upgrade.costs.length - have);
+        stars.setAttribute("aria-label", `${have} of ${upgrade.costs.length} bought`);
+        stars.setAttribute("role", "img");
+      }
       const next = document.createElement("small");
       next.textContent = upgrade.next[have] || "Fully upgraded!";
       text.append(name, stars, next);
@@ -1322,7 +1436,7 @@ function showShop() {
 }
 
 function buyUpgrade(id) {
-  const cost = UPGRADE_COSTS[owned[id]];
+  const cost = UPGRADES[id].costs[owned[id]];
   if (cost === undefined || tokens < cost) return;
   tokens -= cost;
   owned[id] += 1;

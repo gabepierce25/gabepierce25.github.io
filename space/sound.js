@@ -109,6 +109,10 @@ const sound = (() => {
       tone("triangle", hz(72), hz(72), t, 0.08, 0.3);
       tone("triangle", hz(79), hz(84), t + 0.07, 0.16, 0.3);
     },
+    clang: (t) => {
+      tone("triangle", 1900, 1500, t, 0.25, 0.22);
+      tone("square", 2750, 2500, t, 0.12, 0.07);
+    },
     token: (t) => {
       tone("square", hz(83), hz(83), t, 0.07, 0.1);
       tone("square", hz(88), hz(88), t + 0.06, 0.2, 0.1);
