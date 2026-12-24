@@ -314,20 +314,29 @@ const PILOTS = (() => {
       },
     },
     flower: {
-      name: "Space Flower",
+      name: "Space Sunflower",
       boss: "flower",
       draw(g) {
-        for (let i = 0; i < 10; i++) {
-          const angle = (i / 10) * Math.PI * 2;
-          oval(g, i % 2 ? "#ff5fa2" : "#c9184a", Math.cos(angle) * 8.6, Math.sin(angle) * 8.6, 4.2, 2.7, angle);
+        // two rows of pointed petals around a brown, seedy face
+        for (const [color, count, turn, reach] of [["#e08e00", 12, 0.5, 13], ["#ffd60a", 12, 0, 12.6]]) {
+          for (let i = 0; i < count; i++) {
+            const angle = ((i + turn) / count) * Math.PI * 2;
+            const at = (offset, dist) => [Math.cos(angle + offset) * dist, Math.sin(angle + offset) * dist];
+            poly(g, color, at(-0.26, 6), at(-0.2, 9.6), at(0, reach), at(0.2, 9.6), at(0.26, 6));
+          }
         }
-        dot(g, 0, 0, 7.4, "#ffc300");
+        dot(g, 0, 0, 7.6, "#4a2511");
+        dot(g, 0, 0, 6.9, "#7f4f24");
+        for (let i = 6; i < 44; i++) {
+          const dist = 1.02 * Math.sqrt(i);
+          dot(g, Math.cos(i * 2.39996) * dist, Math.sin(i * 2.39996) * dist, 0.32, i % 2 ? "#4a2511" : "#b08030");
+        }
         for (const side of [-1, 1]) {
           dot(g, side * 2.8, -1, 1.8, "#fff");
           dot(g, side * 2.6, -0.8, 0.9);
           line(g, INK, 1.2, [side * 1, -2.4], [side * 4.8, -3.8]);
         }
-        g.fillStyle = "#3a0310";
+        g.fillStyle = "#1f0a03";
         g.beginPath();
         g.arc(0, 2, 3.4, 0, Math.PI);
         g.closePath();

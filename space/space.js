@@ -37,7 +37,7 @@ const MAX_FORM = 5; // monsters evolve once per level, up to this form
 const BANNER_SECONDS = 2.2;
 const BACKDROP_SECONDS = 1.5; // fade from one level's background to the next
 const BOSS_EVERY = 3; // a boss guards every third level
-const BOSS_NAMES = { cyclops: "Laser Cyclops", flower: "Space Flower" }; // they take turns
+const BOSS_NAMES = { cyclops: "Laser Cyclops", flower: "Space Sunflower" }; // they take turns
 const FLOWER_HEALTH = 1.4; // times as much as a cyclops would have
 const GATHER_SECONDS = 1.1; // the flower's petals glow before it sprays
 const BLOOM_SECONDS = 2.4;
@@ -507,7 +507,7 @@ function spawnBoss() {
   boss = {
     type,
     kind: "cyclops",
-    color: type === "flower" ? "#ff5fa2" : BOSS_COLORS[(rank - 1) % BOSS_COLORS.length],
+    color: type === "flower" ? "#ffc300" : BOSS_COLORS[(rank - 1) % BOSS_COLORS.length],
     rank,
     x: W / 2,
     y: -200,
@@ -1837,7 +1837,7 @@ function drawFlower(b) {
   const glow = b.mode === "gather" ? 1 - b.timer / GATHER_SECONDS : b.mode === "bloom" ? 1 : 0;
   const petals = 10;
   const spin = b.age * (0.35 + b.phase * 0.15) + (b.mode === "bloom" ? b.age * 1.2 : 0);
-  const [petal, edge] = [["#ff5fa2", "#c9184a"], ["#ff7b00", "#d00000"], ["#d00000", "#6a040f"]][b.phase - 1];
+  const [petal, edge] = [["#ffd60a", "#f5a300"], ["#ff9e00", "#e85d04"], ["#f03a17", "#9d0208"]][b.phase - 1];
   ctx.save();
   ctx.translate(b.x, b.y);
 
@@ -1862,16 +1862,32 @@ function drawFlower(b) {
     ctx.fill();
   }
 
-  // petals, each holding a laser ball
+  // a back row of petals peeking out between the front ones
+  for (let i = 0; i < petals; i++) {
+    ctx.save();
+    ctx.rotate(spin + ((i + 0.5) / petals) * Math.PI * 2);
+    ctx.fillStyle = edge;
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.15, -r * 0.45);
+    ctx.quadraticCurveTo(-r * 0.26, -r * 0.85, 0, -r * 1.12);
+    ctx.quadraticCurveTo(r * 0.26, -r * 0.85, r * 0.15, -r * 0.45);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // the front petals, each holding a laser ball
   for (let i = 0; i < petals; i++) {
     ctx.save();
     ctx.rotate(spin + (i / petals) * Math.PI * 2);
-    ctx.fillStyle = i % 2 ? petal : edge;
+    ctx.fillStyle = petal;
+    ctx.strokeStyle = edge;
+    ctx.lineWidth = r * 0.02;
     ctx.beginPath();
-    ctx.moveTo(-r * 0.12, -r * 0.4);
-    ctx.quadraticCurveTo(-r * 0.38, -r * 0.8, 0, -r * 1.08);
-    ctx.quadraticCurveTo(r * 0.38, -r * 0.8, r * 0.12, -r * 0.4);
+    ctx.moveTo(-r * 0.15, -r * 0.4);
+    ctx.quadraticCurveTo(-r * 0.3, -r * 0.8, 0, -r * 1.1);
+    ctx.quadraticCurveTo(r * 0.3, -r * 0.8, r * 0.15, -r * 0.4);
     ctx.fill();
+    ctx.stroke();
     const ball = i % 2 ? BAT_BALL : GHOST_BALL;
     ctx.globalAlpha = 0.35;
     dot(0, -r * 0.84, r * (0.1 + glow * 0.1), ball);
@@ -1881,12 +1897,15 @@ function drawFlower(b) {
   }
 
   // face
-  dot(0, 0, r * 0.5, "#ffc300");
-  for (let i = 0; i < 9; i++) {
-    dot(Math.cos(i * 2.4) * r * 0.4, Math.sin(i * 2.4) * r * 0.4, r * 0.022, "#c77700");
+  dot(0, 0, r * 0.52, "#4a2511");
+  dot(0, 0, r * 0.47, "#7f4f24");
+  // seeds, in the spiral real sunflowers have
+  for (let i = 8; i < 90; i++) {
+    const dist = r * 0.049 * Math.sqrt(i);
+    dot(Math.cos(i * 2.39996) * dist, Math.sin(i * 2.39996) * dist, r * 0.017, i % 2 ? "#4a2511" : "#b08030");
   }
   for (const side of [-1, 1]) drawEye(b, side * r * 0.19, -r * 0.1, r * 0.13, MAX_FORM);
-  ctx.fillStyle = "#3a0310";
+  ctx.fillStyle = "#1f0a03";
   ctx.beginPath();
   ctx.ellipse(0, r * 0.22, r * 0.23, r * (0.1 + glow * 0.07), 0, 0, Math.PI * 2);
   ctx.fill();
@@ -2163,7 +2182,7 @@ function drawLevel() {
   if (bannerText) {
     ctx.fillStyle = "#fff";
     ctx.font = `26px ${TEXT_FONT}`;
-    ctx.fillText(bannerText, W / 2, H * 0.45 + 42);
+    ctx.fillText(bannerText, W / 2, H * 0.45 + 42, W - 20); // squeezed to fit on phones
   }
   if (bannerNote) {
     ctx.fillStyle = "#80ed99";
