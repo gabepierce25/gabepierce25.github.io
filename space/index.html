@@ -117,8 +117,12 @@
       }
 
       /* space.js sizes #board-wrap to fit inside this */
-      #board-area {
+      /* only while playing, so the shop and inventory can be scrolled by finger */
+      #board-area.playing {
         touch-action: none;
+      }
+
+      #board-area {
         flex: 1;
         min-height: 0;
         display: flex;
@@ -169,7 +173,7 @@
         display: flex;
         flex-direction: column;
         align-items: center;
-        justify-content: safe center;
+        justify-content: flex-start; /* centered by the auto margins below */
         overflow-y: auto;
         gap: 14px;
         background: rgba(0, 0, 0, 0.85);
@@ -305,9 +309,35 @@
         overflow-wrap: anywhere;
       }
 
+      /* Center short panels. Unlike justify-content: center, this never cuts off the
+         top of a long one (some browsers ignore "safe center"). */
+      #start-overlay::before,
+      #upgrades::before,
+      #shop::before,
+      #inventory::before {
+        content: "";
+        order: -2;
+        margin-top: auto;
+      }
+
+      #start-overlay::after,
+      #upgrades::after,
+      #shop::after,
+      #inventory::after {
+        content: "";
+        margin-bottom: auto;
+      }
+
+      /* the section buttons stay in reach however far the shop is scrolled */
       #shop-tabs {
+        position: sticky;
+        top: 0;
+        z-index: 1;
         display: flex;
         gap: 8px;
+        padding: 8px 10px;
+        background: #10162b;
+        border-radius: 8px;
       }
 
       #shop-tabs button {
@@ -319,6 +349,17 @@
       #shop-tabs button[aria-pressed="true"] {
         background: #ffb703;
         color: #1a1a2e;
+      }
+
+      /* narrow screens: below the Done button, which is pinned to the corner */
+      @media (max-width: 899px) {
+        #shop-tabs {
+          top: 46px;
+        }
+        #shop-tabs button {
+          min-width: 0;
+          padding: 10px 14px;
+        }
       }
 
       .shop-section {
@@ -594,7 +635,7 @@
         display: flex;
         flex-direction: column;
         align-items: center;
-        justify-content: safe center;
+        justify-content: flex-start; /* centered by the auto margins below */
         gap: 14px;
         padding: 14px;
         overflow-y: auto;
@@ -821,6 +862,6 @@
     <script src="skins.js?v=9"></script>
     <script src="pilots.js?v=4"></script>
     <script src="trails.js?v=2"></script>
-    <script src="space.js?v=33"></script>
+    <script src="space.js?v=34"></script>
   </body>
 </html>

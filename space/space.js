@@ -385,6 +385,7 @@ function init(from) {
   updateScoreboard();
   overlay.classList.remove("show");
   running = true;
+  boardArea.classList.add("playing");
   sound.startMusic();
   startLevel();
   lastFrame = null;
@@ -1525,6 +1526,7 @@ function update(dt) {
 
 function gameOver() {
   running = false;
+  boardArea.classList.remove("playing");
   sound.stopMusic();
   sound.play("gameOver");
   if (score > best && !testLevel) {
