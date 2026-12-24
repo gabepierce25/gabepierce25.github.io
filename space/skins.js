@@ -173,7 +173,10 @@ const SKINS = (() => {
     // the top prize: galaxy in the middle, a diamond nose, gold, and a bit of checkered
     grayson: {
       name: "Grayson",
-      cost: 700,
+      cost: 1000,
+      legendary: true, // gets a gold aura, orbiting sparkles and a glitter trail
+      // can't be bought after this moment (local time); anyone who has it keeps it
+      until: new Date(2027, 0, 31, 23, 59, 59),
       paint(g, time, body) {
         const sky = g.createLinearGradient(-20, -28, 20, 14);
         sky.addColorStop(0, "#10002b");

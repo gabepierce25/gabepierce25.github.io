@@ -856,6 +856,18 @@ function update(dt) {
   reload = Math.max(0, reload - dt);
   if (held.has("fire") && reload === 0) fire();
 
+  // a legendary skin leaves glitter behind
+  if (SKINS[skins.wearing].legendary && Math.random() < dt * 40) {
+    sparks.push({
+      x: ship.x + rand(-14, 14),
+      y: ship.y + 40,
+      vx: rand(-25, 25),
+      vy: rand(120, 220),
+      life: rand(0.4, 0.9),
+      color: ["#ffd60a", "#caf0f8", "#c77dff", "#ffffff"][Math.floor(rand(0, 4))],
+    });
+  }
+
   // new arrivals (the wider the board, the more there are)
   asteroidTimer -= dt;
   if (asteroidTimer <= 0) {
@@ -1449,8 +1461,42 @@ function paintSpikes(g, version, time, ready) {
   g.restore();
 }
 
+// turning rays of gold light behind a legendary ship, and sparkles circling it
+function paintLegend(g, version, time) {
+  const reach = version > 0 ? spikeReach(version) * 1.15 : 58;
+  const alpha = g.globalAlpha;
+  g.save();
+  g.rotate(time * 0.5);
+  g.fillStyle = "#ffd60a";
+  g.globalAlpha = alpha * (0.2 + Math.sin(time * 4) * 0.05);
+  for (let i = 0; i < 10; i++) {
+    const angle = (i / 10) * Math.PI * 2;
+    g.beginPath();
+    g.moveTo(0, 0);
+    g.arc(0, 0, reach, angle, angle + 0.3);
+    g.fill();
+  }
+  g.restore();
+
+  g.globalAlpha = alpha;
+  for (let i = 0; i < 5; i++) {
+    const angle = time * 1.6 + (i / 5) * Math.PI * 2;
+    const x = Math.cos(angle) * reach;
+    const y = Math.sin(angle) * reach;
+    const size = 5 + Math.sin(time * 7 + i * 2) * 2.5;
+    g.fillStyle = ["#fff6c2", "#caf0f8", "#ffd60a", "#e0aaff", "#ffffff"][i];
+    g.beginPath();
+    for (let p = 0; p < 8; p++) {
+      const dist = p % 2 ? size * 0.3 : size;
+      g.lineTo(x + Math.cos((p * Math.PI) / 4) * dist, y + Math.sin((p * Math.PI) / 4) * dist);
+    }
+    g.fill();
+  }
+}
+
 // draws a ship at 0, 0 on any canvas
 function paintShip(g, version, guns, time, spikesReady = 1, skin = skins.wearing) {
+  if (SKINS[skin].legendary) paintLegend(g, version, time);
   if (version > 0) {
     // a glow that grows with every level
     const glow = version >= BLOCK_SHOTS_AT ? "#48cae4" : version >= AIM_AT ? "#ffd166" : "#a5d8ff";
@@ -1604,7 +1650,8 @@ function shipPicture(version, guns, height, skin) {
   picture.style.height = `${height}px`;
   const g = picture.getContext("2d");
   g.translate(120, version > 0 ? 150 : 138);
-  const scale = version > 0 ? 116 / spikeReach(version) : 2.2;
+  const legendary = SKINS[skin || skins.wearing].legendary;
+  const scale = version > 0 ? (legendary ? 95 : 116) / spikeReach(version) : legendary ? 1.8 : 2.2;
   g.scale(scale, scale);
   paintShip(g, version, guns, 0, 1, skin);
   return picture;
@@ -1721,7 +1768,9 @@ function showSkins() {
       const have = skins.owned.includes(id);
       const wearing = skins.wearing === id;
       const card = document.createElement("div");
-      card.className = wearing ? "skin-card wearing" : "skin-card";
+      card.className = "skin-card";
+      card.classList.toggle("wearing", wearing);
+      card.classList.toggle("legendary", Boolean(skin.legendary));
 
       const name = document.createElement("b");
       name.textContent = skin.name;
@@ -1732,6 +1781,9 @@ function showSkins() {
       } else if (have) {
         button.textContent = "Wear";
         button.setAttribute("aria-label", `Wear the ${skin.name} skin`);
+      } else if (!onSale(skin)) {
+        button.textContent = "Gone";
+        button.disabled = true;
       } else {
         const coin = document.createElement("span");
         coin.className = "coin";
@@ -1740,16 +1792,34 @@ function showSkins() {
         button.disabled = tokens < skin.cost;
       }
       button.addEventListener("click", () => pickSkin(id));
-      card.append(shipPicture(owned.ship, owned.guns, 84, id), name, button);
+      card.append(shipPicture(owned.ship, owned.guns, 84, id), name);
+      if (skin.legendary) {
+        const badge = document.createElement("span");
+        badge.className = "badge";
+        badge.textContent = "★ RAREST ★";
+        const limit = document.createElement("small");
+        limit.textContent = have ? "You have it!" : onSale(skin) ? timeLeft(skin) : "No longer available";
+        card.prepend(badge);
+        card.append(limit);
+      }
+      card.append(button);
       return card;
     })
   );
 }
 
+// limited skins can't be bought once their time is up
+const onSale = (skin) => !skin.until || Date.now() < skin.until;
+
+function timeLeft(skin) {
+  const days = Math.ceil((skin.until - Date.now()) / 86400000);
+  return days > 1 ? `Limited time: ${days} days left` : "Limited time: LAST DAY!";
+}
+
 // buys the skin if needed, then puts it on
 function pickSkin(id) {
   if (!skins.owned.includes(id)) {
-    if (tokens < SKINS[id].cost) return;
+    if (tokens < SKINS[id].cost || !onSale(SKINS[id])) return;
     tokens -= SKINS[id].cost;
     skins.owned.push(id);
     saveTokens();

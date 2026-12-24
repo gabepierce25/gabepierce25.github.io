@@ -176,6 +176,46 @@
         border-color: #ffd60a;
       }
 
+      .skin-card.legendary {
+        background: linear-gradient(160deg, #3c096c, #1d2a4d 45%, #7a4600);
+        border-color: #ffd60a;
+        animation: legend 1.8s ease-in-out infinite alternate;
+      }
+
+      .skin-card button {
+        margin-top: auto;
+      }
+
+      .skin-card small {
+        color: #ffe066;
+        font-size: 12px;
+      }
+
+      .badge {
+        padding: 2px 8px;
+        border-radius: 99px;
+        background: #ffd60a;
+        color: #3c096c;
+        font-size: 12px;
+        font-weight: 800;
+      }
+
+      @keyframes legend {
+        from {
+          box-shadow: 0 0 4px #ffd60a;
+        }
+        to {
+          box-shadow: 0 0 20px #ffd60a;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .skin-card.legendary {
+          animation: none;
+          box-shadow: 0 0 10px #ffd60a;
+        }
+      }
+
       .skin-card button {
         width: 100%;
         padding: 7px 8px;
@@ -436,7 +476,7 @@
 
     <script src="sound.js?v=5"></script>
     <script src="backgrounds.js?v=3"></script>
-    <script src="skins.js?v=5"></script>
-    <script src="space.js?v=17"></script>
+    <script src="skins.js?v=6"></script>
+    <script src="space.js?v=18"></script>
   </body>
 </html>
