@@ -41,7 +41,7 @@ The domain `gabepierce.com` is registered with **Squarespace**, not GitHub or a 
 ## Snake details (`/snake/`)
 
 - Canvas-based, no dependencies/build step.
-- Desktop: 16×16 grid, 50px cells, 800×800 square board.
+- Desktop: 16×16 grid, 50px cells, 800×800 square board. CSS shrinks it to fit short laptop windows.
 - Mobile (`pointer: coarse` media query, checked in both CSS and JS via `matchMedia`): 8×12 grid, 60px cells, 480×720 portrait board — deliberately shaped and sized differently from desktop, tuned down a couple times from an initial "too zoomed in" 6×9 grid.
 - Mobile controls: swipe gestures on the canvas only (an on-screen D-pad was tried and removed — it only responded once a game was already running, felt broken, and ate screen space). Desktop: arrow keys or WASD.
 - The global keydown handler skips movement keys when `e.target.tagName === "INPUT"` — defensive leftover from when there was a name-entry field (see Leaderboard history below); harmless to keep, no INPUT elements exist on the page currently.
@@ -50,12 +50,18 @@ The domain `gabepierce.com` is registered with **Squarespace**, not GitHub or a 
 
 ## Grayson's Spaceship Adventure details (`/space/`)
 
-- Pure dodging game: asteroids fall, one-eyed monsters fly in, shoot at the ship, then leave. The ship can't shoot back (that's how the game was requested).
-- 3 lives, 2 seconds of safety after each hit. 1 point per asteroid that gets past, 5 per monster outlasted. Best score in `localStorage` (`spaceBest`), per-device only.
-- Gets harder over the first 90 seconds (faster and more frequent asteroids, more monsters, quicker shots). 30% of asteroids are aimed at the ship's column so sitting still doesn't work.
-- Time-based `requestAnimationFrame` loop. Desktop board is 800×800, mobile 480×720 (same `pointer: coarse` check as Snake). The board shrinks to fit short windows.
-- Controls: arrow keys/WASD (hold to fly), or drag anywhere on the board (the ship moves relative to the finger, so the finger doesn't cover it).
-- Everything is drawn in canvas code, no image files. The pilot is a generic smiling astronaut, since there's no photo of Grayson. The ship on the start screen and homepage card is an inline SVG copy of the canvas ship, so change all three together.
+- Made for Gabe's nephew, who plays on a Chromebook: check changes at about 1366×625 (a Chromebook window at 100% zoom) as well as phone size.
+- Files: `space.js` (game), `sound.js` (music and effects), `index.html`. Both scripts have their own `?v=N` to bump.
+- **Board size:** always 720 units tall; the width follows the window shape (`layout()` in `space.js`, aspect 0.56 to 2), so it's wide on laptops and tall on phones, and always fits without scrolling. The shape is only picked between games; resizing or zooming mid-game just scales the board. Asteroid rate and monster cap depend on the width.
+- **Levels:** one every 20 seconds. Speeds and spawn rates top out at level 6, after which everything still speeds up 5% per level (max 50%).
+- **Monsters** (the `MONSTERS` table): cyclops (aimed shots) and bat (swoops, fan of shots) from level 1, ghost (homing shot) from level 2, dragon (ring of fire) from level 3. All of them evolve together each level up to form 5, including any already on screen: new colors, fangs, spikes, extra eyes, a crown, more shots, more health.
+- **Shooting:** hold Space, or the on-screen FIRE button on touch screens. Start with 20 ammo, max 30. Green crates give 15 and float in when ammo is 12 or less; killed monsters always drop one. Big asteroids split in two when shot.
+- **Scoring:** asteroid dodged 1, asteroid shot 2, monster outlasted 5, monster killed 10. 3 lives, 2 seconds of safety after a hit. Best score in `localStorage` (`spaceBest`), per-device only.
+- 30% of asteroids are aimed at the ship's column so sitting still doesn't work.
+- Fly with arrow keys/WASD, or drag anywhere on the board (the ship moves relative to the finger).
+- **Sound:** everything is generated with Web Audio, no audio files, and the tune is original. Starts on the Start Game click (browsers block it earlier), speeds up with levels, pauses when the tab is hidden. Mute is saved in `localStorage` (`spaceMuted`).
+- After game over, Enter restarts but Space deliberately doesn't, so a player still firing doesn't skip the score screen.
+- Everything is drawn in canvas code, no image files. The pilot is a generic smiling astronaut, since there's no photo of Grayson. The ship (yellow, by request) on the start screen and homepage card is an inline SVG copy of the canvas ship, so change all three together.
 
 ## Leaderboard — tried and removed, don't re-attempt the same approach
 

@@ -1,20 +1,31 @@
 const canvas = document.getElementById("game");
 const ctx = canvas.getContext("2d");
 
-const isMobile = window.matchMedia("(pointer: coarse)").matches;
-const W = isMobile ? 480 : 800;
-const H = isMobile ? 720 : 800;
-canvas.width = W;
-canvas.height = H;
+const boardArea = document.getElementById("board-area");
+const boardWrap = document.getElementById("board-wrap");
+
+// The board is always 720 units tall. Its width follows the shape of the
+// window (see layout): wide on laptops, tall and narrow on phones.
+const H = 720;
+const MIN_ASPECT = 0.56;
+const MAX_ASPECT = 2;
+let W = 720;
 
 const SHIP_R = 22; // hit radius, a little smaller than the drawn ship
 const SHIP_SPEED = 420; // px per second with the keyboard
-const SHIP_TOP = H * 0.38; // the ship stays below the monsters
+const SHIP_TOP = H * 0.4; // the ship stays below the monsters
 const START_LIVES = 3;
 const SAFE_SECONDS = 2; // can't be hit again right after a hit
-const RAMP_SECONDS = 90; // time to reach full difficulty
-const MONSTER_R = 30;
+const LEVEL_SECONDS = 20;
+const HARDEST_LEVEL = 6; // speeds and spawn rates reach full difficulty here
+const MAX_FORM = 5; // monsters evolve once per level, up to this form
+const BANNER_SECONDS = 2.2;
 const SHOT_R = 7;
+const START_AMMO = 20;
+const MAX_AMMO = 30;
+const CRATE_AMMO = 15;
+const LOW_AMMO = 12; // crates float in once you're down to this many
+const FIRE_SECONDS = 0.2; // between shots while the fire button is held
 
 const scoreEl = document.getElementById("score");
 const bestEl = document.getElementById("best");
@@ -22,6 +33,8 @@ const livesEl = document.getElementById("lives");
 const overlay = document.getElementById("overlay");
 const overlayTitle = document.getElementById("overlay-title");
 const overlayMsg = document.getElementById("overlay-msg");
+const muteBtn = document.getElementById("mute-btn");
+const fireBtn = document.getElementById("fire-btn");
 const restartBtn = document.getElementById("restart-btn");
 const startOverlay = document.getElementById("start-overlay");
 const startBtn = document.getElementById("start-btn");
@@ -35,6 +48,7 @@ const KEYS = {
   s: "down",
   a: "left",
   d: "right",
+  " ": "fire",
 };
 
 const rand = (min, max) => min + Math.random() * (max - min);
@@ -42,33 +56,113 @@ const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
 const lerp = (a, b, t) => a + (b - a) * t;
 const touching = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) < a.r + b.r;
 
-const stars = Array.from({ length: 90 }, () => ({
-  x: rand(0, W),
+const stars = Array.from({ length: 110 }, () => ({
+  x: Math.random(), // across the board, 0 to 1
   y: rand(0, H),
   size: rand(0.6, 2.4),
 }));
 
+// colors: one per form. reload: how slow it shoots compared to the others.
+const MONSTERS = {
+  cyclops: {
+    level: 1,
+    r: 28,
+    speed: 100,
+    reload: 1,
+    colors: ["#2a9d8f", "#3a86ff", "#9d4edd", "#d6286b", "#c1121f"],
+    shoot(m, form) {
+      // aimed straight at the ship, with more shots side by side as it evolves
+      fan(m, [1, 1, 2, 2, 3][form - 1], 0.16, "#ff4d6d");
+    },
+  },
+  bat: {
+    level: 1,
+    r: 22,
+    speed: 170,
+    reload: 1.4,
+    colors: ["#7b6d8d", "#6a4c93", "#4361ee", "#b5179e", "#d00000"],
+    shoot(m, form) {
+      // a wide fan
+      fan(m, [2, 3, 3, 4, 5][form - 1], 0.34, "#80ed99");
+    },
+  },
+  ghost: {
+    level: 2,
+    r: 26,
+    speed: 70,
+    reload: 1.7,
+    colors: ["#e0fbfc", "#caf0f8", "#b8f2c8", "#e0aaff", "#ffb3c1"],
+    shoot(m, form) {
+      // one shot that curves after the ship for a while
+      const angle = Math.atan2(ship.y - m.y, ship.x - m.x);
+      addShot(m, angle, 0.8, "#4cc9f0", { homing: 1 + form * 0.25 });
+    },
+  },
+  dragon: {
+    level: 3,
+    r: 32,
+    speed: 60,
+    reload: 2,
+    colors: ["#588157", "#588157", "#4f9d3a", "#e07a1f", "#b00020"],
+    shoot(m, form) {
+      // a ring of fire in every direction
+      const count = 5 + form;
+      const start = rand(0, Math.PI * 2);
+      for (let i = 0; i < count; i++) {
+        addShot(m, start + (i / count) * Math.PI * 2, 0.7, "#ff7b00");
+      }
+    },
+  },
+};
+
 const held = new Set();
-let ship, asteroids, monsters, shots, sparks;
+let ship, asteroids, monsters, shots, lasers, crates, sparks;
 let score, lives, elapsed, asteroidTimer, monsterTimer, lastFrame;
+let level, bannerTime, newKinds, ammo, reload, crateTimer;
 let best = Number(localStorage.getItem("spaceBest") || 0);
 let running = false;
 
+// Fit the board to the space under the header. The board only changes shape
+// between games; resizing or zooming mid-game just scales it.
+function layout() {
+  const areaW = boardArea.clientWidth;
+  const areaH = boardArea.clientHeight;
+  if (!running) {
+    W = Math.round(H * clamp(areaW / areaH, MIN_ASPECT, MAX_ASPECT));
+    canvas.width = W;
+    canvas.height = H;
+  }
+  const scale = Math.min(areaW / W, areaH / H);
+  boardWrap.style.width = `${Math.floor(W * scale)}px`;
+  boardWrap.style.height = `${Math.floor(H * scale)}px`;
+  if (!running) draw();
+}
+
 function init() {
+  layout();
   ship = { x: W / 2, y: H * 0.8, r: SHIP_R, safe: SAFE_SECONDS };
   asteroids = [];
   monsters = [];
   shots = [];
+  lasers = [];
+  crates = [];
+  ammo = START_AMMO;
+  reload = 0;
+  crateTimer = 3;
   sparks = [];
   held.clear();
   score = 0;
   lives = START_LIVES;
   elapsed = 0;
   asteroidTimer = 0.6;
-  monsterTimer = 6;
+  monsterTimer = 4;
+  level = 1;
+  bannerTime = BANNER_SECONDS;
+  newKinds = kindsFirstSeenAt(1);
   updateScoreboard();
   overlay.classList.remove("show");
   running = true;
+  sound.startMusic();
   lastFrame = null;
   requestAnimationFrame(frame);
 }
@@ -85,15 +179,36 @@ function addScore(points) {
   updateScoreboard();
 }
 
-// 0 at the start of a game, 1 once it is as hard as it gets
+// 0 at level 1, 1 once speeds and spawn rates are as hard as they get
 function difficulty() {
-  return Math.min(1, elapsed / RAMP_SECONDS);
+  return Math.min(1, (level - 1) / (HARDEST_LEVEL - 1));
 }
 
-function spawnAsteroid() {
-  const r = rand(16, 44);
-  // some are aimed at the ship, so sitting still in a corner doesn't work
-  const x = Math.random() < 0.3 ? ship.x : rand(0, W);
+// past the hardest level, shots and asteroids still speed up a little each level
+function overtime() {
+  return Math.min(1.5, 1 + 0.05 * Math.max(0, level - HARDEST_LEVEL));
+}
+
+function monsterForm() {
+  return Math.min(MAX_FORM, level);
+}
+
+function kindsFirstSeenAt(n) {
+  return Object.keys(MONSTERS).filter((k) => MONSTERS[k].level === n);
+}
+
+function levelUp() {
+  level += 1;
+  bannerTime = BANNER_SECONDS;
+  sound.play("levelUp");
+  sound.setLevel(level);
+  newKinds.push(...kindsFirstSeenAt(level));
+  monsterTimer = Math.min(monsterTimer, 1);
+  // monsters already on screen evolve on the spot
+  if (level <= MAX_FORM) for (const m of monsters) burst(m.x, m.y, "#fff");
+}
+
+function addAsteroid(x, y, r, vx, vy) {
   const points = Array.from({ length: 11 }, (_, i) => {
     const angle = (i / 11) * Math.PI * 2;
     const dist = r * rand(0.82, 1.12);
@@ -101,44 +216,121 @@ function spawnAsteroid() {
   });
   asteroids.push({
     x,
-    y: -r * 1.2,
+    y,
     r,
-    vx: rand(-40, 40),
-    vy: rand(150, 240) * lerp(1, 1.8, difficulty()),
+    vx,
+    vy,
     angle: rand(0, Math.PI * 2),
     spin: rand(-1.8, 1.8),
     points,
   });
 }
 
+function spawnAsteroid() {
+  const r = rand(16, 44);
+  // some are aimed at the ship, so sitting still in a corner doesn't work
+  const x = Math.random() < 0.3 ? ship.x : rand(0, W);
+  const vy = rand(150, 240) * lerp(1, 1.6, difficulty()) * overtime();
+  addAsteroid(x, -r * 1.2, r, rand(-40, 40), vy);
+}
+
+function fire() {
+  reload = FIRE_SECONDS;
+  if (ammo === 0) {
+    sound.play("empty");
+    return;
+  }
+  ammo -= 1;
+  lasers.push({ x: ship.x, y: ship.y - 40, r: 6, vx: 0, vy: -800 });
+  sound.play("laser");
+}
+
+function addCrate(x, y) {
+  crates.push({ x: clamp(x, 40, W - 40), y, r: 20, vx: 0, vy: 165 });
+}
+
+// big asteroids split in two, small ones are gone
+function breakAsteroid(a) {
+  asteroids.splice(asteroids.indexOf(a), 1);
+  burst(a.x, a.y, "#c9b8a8");
+  sound.play("crack");
+  addScore(2);
+  if (a.r < 28) return;
+  for (const side of [-1, 1]) {
+    addAsteroid(a.x + side * a.r * 0.5, a.y, a.r * 0.58, side * rand(70, 120), a.vy * 0.9);
+  }
+}
+
+// every evolution makes them tougher
+function monsterHealth(m) {
+  return 1 + monsterForm() + (m.kind === "dragon" ? 1 : 0);
+}
+
+function damageMonster(m) {
+  m.damage += 1;
+  burst(m.x, m.y, MONSTERS[m.kind].colors[monsterForm() - 1]);
+  if (m.damage < monsterHealth(m)) {
+    sound.play("crack");
+    return;
+  }
+  monsters.splice(monsters.indexOf(m), 1);
+  burst(m.x, m.y, "#ffd60a");
+  sound.play("boom");
+  addScore(10);
+  addCrate(m.x, m.y);
+}
+
 function spawnMonster() {
   const fromLeft = Math.random() < 0.5;
+  // kinds not seen yet come first, then it's random
+  const unlocked = Object.keys(MONSTERS).filter((k) => MONSTERS[k].level <= level);
+  const kind = newKinds.shift() || unlocked[Math.floor(Math.random() * unlocked.length)];
+  const { r, speed } = MONSTERS[kind];
   monsters.push({
+    kind,
     x: fromLeft ? W * 0.25 : W * 0.75,
-    y: -MONSTER_R * 2,
-    r: MONSTER_R,
-    homeY: rand(60, H * 0.24),
-    vx: (fromLeft ? 1 : -1) * rand(70, 130),
+    y: -r * 2,
+    r,
+    homeY: rand(70, H * 0.23),
+    vx: (fromLeft ? 1 : -1) * speed * rand(0.8, 1.2),
     age: 0,
     stay: rand(9, 13),
+    damage: 0,
     reload: 1.8,
-    color: Math.random() < 0.5 ? "#9d4edd" : "#2a9d8f",
   });
 }
 
-function shootAtShip(m) {
-  const angle = Math.atan2(ship.y - m.y, ship.x - m.x);
-  const speed = lerp(230, 340, difficulty());
+function addShot(m, angle, speedScale, color, extra) {
+  const speed = lerp(220, 320, difficulty()) * overtime() * speedScale;
   shots.push({
     x: m.x,
     y: m.y + 12,
     r: SHOT_R,
     vx: Math.cos(angle) * speed,
     vy: Math.sin(angle) * speed,
+    color,
+    ...extra,
   });
 }
 
-function burst(x, y) {
+function fan(m, count, gap, color) {
+  const aim = Math.atan2(ship.y - m.y, ship.x - m.x);
+  for (let i = 0; i < count; i++) addShot(m, aim + (i - (count - 1) / 2) * gap, 1, color);
+}
+
+// turn a homing shot toward the ship, at a limited rate so it can be dodged
+function steer(shot, dt) {
+  shot.homing -= dt;
+  const speed = Math.hypot(shot.vx, shot.vy);
+  const now = Math.atan2(shot.vy, shot.vx);
+  const want = Math.atan2(ship.y - shot.y, ship.x - shot.x);
+  const diff = Math.atan2(Math.sin(want - now), Math.cos(want - now));
+  const angle = now + clamp(diff, -1.3 * dt, 1.3 * dt);
+  shot.vx = Math.cos(angle) * speed;
+  shot.vy = Math.sin(angle) * speed;
+}
+
+function burst(x, y, color) {
   for (let i = 0; i < 26; i++) {
     const angle = rand(0, Math.PI * 2);
     const speed = rand(40, 260);
@@ -148,6 +340,7 @@ function burst(x, y) {
       vx: Math.cos(angle) * speed,
       vy: Math.sin(angle) * speed,
       life: rand(0.3, 0.8),
+      color,
     });
   }
 }
@@ -155,7 +348,8 @@ function burst(x, y) {
 function hitShip() {
   lives -= 1;
   ship.safe = SAFE_SECONDS;
-  burst(ship.x, ship.y);
+  burst(ship.x, ship.y, "#ffb703");
+  sound.play("hit");
   updateScoreboard();
   if (lives === 0) gameOver();
 }
@@ -172,7 +366,10 @@ function placeShip(x, y) {
 
 function update(dt) {
   elapsed += dt;
+  bannerTime = Math.max(0, bannerTime - dt);
+  if (elapsed >= level * LEVEL_SECONDS) levelUp();
   const hard = difficulty();
+  const form = monsterForm();
 
   // ship
   let dx = held.has("right") - held.has("left");
@@ -183,18 +380,28 @@ function update(dt) {
   }
   placeShip(ship.x + dx * SHIP_SPEED * dt, ship.y + dy * SHIP_SPEED * dt);
   ship.safe = Math.max(0, ship.safe - dt);
+  reload = Math.max(0, reload - dt);
+  if (held.has("fire") && reload === 0) fire();
 
-  // new arrivals (fewer on the narrower mobile board)
+  // new arrivals (the wider the board, the more there are)
   asteroidTimer -= dt;
   if (asteroidTimer <= 0) {
     spawnAsteroid();
-    asteroidTimer = lerp(0.85, 0.34, hard) * rand(0.7, 1.3) * (isMobile ? 1.45 : 1);
+    asteroidTimer = lerp(0.9, 0.45, hard) * rand(0.7, 1.3) * (800 / W) ** 0.8;
   }
   monsterTimer -= dt;
   if (monsterTimer <= 0) {
-    const maxMonsters = isMobile ? 2 : 3;
-    if (monsters.length < 1 + Math.floor(hard * (maxMonsters - 1))) spawnMonster();
-    monsterTimer = lerp(5, 2.5, hard);
+    const maxMonsters = Math.min(W < 600 ? 2 : W < 1100 ? 3 : 4, 1 + Math.floor(level / 2));
+    if (monsters.length < maxMonsters) spawnMonster();
+    monsterTimer = lerp(4, 2.5, hard);
+  }
+
+  if (ammo <= LOW_AMMO && crates.length === 0) {
+    crateTimer -= dt;
+    if (crateTimer <= 0) {
+      addCrate(rand(0, W), -20);
+      crateTimer = 2.5;
+    }
   }
 
   for (const a of asteroids) {
@@ -204,27 +411,56 @@ function update(dt) {
 
   for (const m of monsters) {
     m.age += dt;
+    m.r = MONSTERS[m.kind].r * (1 + 0.08 * (form - 1));
     if (m.age > m.stay) {
       m.y -= 160 * dt; // gives up and flies off
       continue;
     }
-    m.y += (m.homeY - m.y) * Math.min(1, dt * 2.5);
+    const swoop = m.kind === "bat" ? Math.sin(m.age * 3) * 45 : 0;
+    m.y += (m.homeY + swoop - m.y) * Math.min(1, dt * 2.5);
     m.x += m.vx * dt;
     if (m.x < m.r + 10) m.vx = Math.abs(m.vx);
     if (m.x > W - m.r - 10) m.vx = -Math.abs(m.vx);
     m.reload -= dt;
     if (m.reload <= 0) {
-      shootAtShip(m);
-      m.reload = lerp(1.9, 1.1, hard) * rand(0.85, 1.2);
+      MONSTERS[m.kind].shoot(m, form);
+      sound.play(m.kind);
+      m.reload = lerp(1.9, 1.3, hard) * MONSTERS[m.kind].reload * rand(0.85, 1.2);
     }
   }
 
-  for (const s of shots) move(s, dt);
+  for (const s of shots) {
+    if (s.homing > 0) steer(s, dt);
+    move(s, dt);
+  }
   for (const s of sparks) {
     move(s, dt);
     s.life -= dt;
   }
   sparks = sparks.filter((s) => s.life > 0);
+
+  // your shots
+  for (const laser of lasers) {
+    move(laser, dt);
+    const m = monsters.find((t) => touching(t, laser));
+    const a = !m && asteroids.find((t) => touching(t, laser));
+    if (m) damageMonster(m);
+    if (a) breakAsteroid(a);
+    laser.used = Boolean(m || a);
+  }
+  lasers = lasers.filter((l) => !l.used && l.y > -20);
+
+  // ammo crates
+  for (const c of crates) {
+    move(c, dt);
+    // easier to grab than a hit is to take
+    c.taken = Math.hypot(c.x - ship.x, c.y - ship.y) < c.r + 38;
+    if (c.taken) {
+      ammo = Math.min(MAX_AMMO, ammo + CRATE_AMMO);
+      sound.play("pickup");
+    }
+  }
+  crates = crates.filter((c) => !c.taken && c.y < H + 30);
 
   // hits: whatever struck the ship is used up
   if (ship.safe === 0) {
@@ -241,6 +477,7 @@ function update(dt) {
   const monstersLeft = monsters.filter((m) => m.age <= m.stay || m.y > -m.r * 2);
   const points =
     asteroids.length - asteroidsLeft.length + 5 * (monsters.length - monstersLeft.length);
+  if (monstersLeft.length < monsters.length) sound.play("outlasted");
   asteroids = asteroidsLeft;
   monsters = monstersLeft;
   shots = shots.filter((s) => s.x > -20 && s.x < W + 20 && s.y > -20 && s.y < H + 20);
@@ -249,6 +486,8 @@ function update(dt) {
 
 function gameOver() {
   running = false;
+  sound.stopMusic();
+  sound.play("gameOver");
   if (score > best) {
     best = score;
     localStorage.setItem("spaceBest", String(best));
@@ -258,9 +497,8 @@ function gameOver() {
   }
   updateScoreboard();
   const seconds = Math.floor(elapsed);
-  overlayMsg.textContent = `You scored ${score} and survived ${seconds} second${seconds === 1 ? "" : "s"}.`;
+  overlayMsg.textContent = `You reached level ${level}, scored ${score}, and survived ${seconds} second${seconds === 1 ? "" : "s"}.`;
   overlay.classList.add("show");
-  restartBtn.focus({ preventScroll: true });
 }
 
 function frame(now) {
@@ -280,7 +518,7 @@ function drawStars() {
   for (const s of stars) {
     ctx.globalAlpha = 0.25 + s.size * 0.25;
     const y = (s.y + (elapsed || 0) * s.size * 28) % H;
-    ctx.fillRect(s.x, y, s.size, s.size);
+    ctx.fillRect(s.x * W, y, s.size, s.size);
   }
   ctx.globalAlpha = 1;
 }
@@ -306,70 +544,269 @@ function drawAsteroid(a) {
   ctx.restore();
 }
 
+function dot(x, y, r, color) {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function shape(color, ...points) {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  for (const [x, y] of points) ctx.lineTo(x, y);
+  ctx.closePath();
+  ctx.fill();
+}
+
+// an eye that watches the ship; from form 3 on it gets an angry brow
+function drawEye(m, x, y, r, form) {
+  dot(x, y, r, form >= MAX_FORM ? "#ffe066" : "#fff");
+  const look = Math.atan2(ship.y - m.y, ship.x - m.x);
+  dot(x + Math.cos(look) * r * 0.4, y + Math.sin(look) * r * 0.4, r * 0.48, "#1a1a2e");
+  if (form >= 3) {
+    const tilt = x === 0 ? 0 : Math.sign(x) * r * 0.45;
+    ctx.strokeStyle = "#1a1a2e";
+    ctx.lineWidth = 4;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(x - r, y - r * 0.75 + tilt);
+    ctx.lineTo(x + r, y - r * 0.75 - tilt);
+    ctx.stroke();
+  }
+}
+
+// opens and glows just before it shoots; fangs from form 2 on
+function drawMouth(m, y, w, form) {
+  const aboutToShoot = m.reload < 0.45 && m.age <= m.stay;
+  const h = w * (aboutToShoot ? 0.65 : 0.3);
+  ctx.fillStyle = aboutToShoot ? "#ff4d6d" : "#1a1a2e";
+  ctx.beginPath();
+  ctx.ellipse(0, y, w, h, 0, 0, Math.PI * 2);
+  ctx.fill();
+  if (form >= 2) {
+    for (const side of [-1, 1]) {
+      const x = side * w * 0.5;
+      shape("#fff", [x - 3, y - h * 0.7], [x + 3, y - h * 0.7], [x, y + w * 0.45]);
+    }
+  }
+}
+
+function drawHorns(r, size, color) {
+  for (const side of [-1, 1]) {
+    shape(
+      color,
+      [side * r * 0.8, -r * 0.5],
+      [side * r * (0.8 + size * 0.25), -r * (0.7 + size * 0.6)],
+      [side * r * 0.3, -r * 0.85]
+    );
+  }
+}
+
+function drawWings(r, flap, color) {
+  for (const side of [-1, 1]) {
+    shape(
+      color,
+      [side * r * 0.5, -r * 0.3],
+      [side * r * 1.5, -r * (0.9 + flap)],
+      [side * r * 2.2, r * (0.1 - flap)],
+      [side * r * 1.6, r * 0.1],
+      [side * r * 1.2, r * 0.6],
+      [side * r * 0.9, r * 0.2],
+      [side * r * 0.4, r * 0.5]
+    );
+  }
+}
+
+const DRAW_BODY = {
+  cyclops(m, r, form, color) {
+    drawHorns(r, 0.8 + form * 0.15, "#ffe8b0");
+    dot(0, 0, r, color);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 9;
+    ctx.lineCap = "round";
+    const legs = form >= 3 ? [-1, -0.35, 0.35, 1] : [-1, 0, 1];
+    for (const i of legs) {
+      const wiggle = Math.sin(m.age * 6 + i) * 6;
+      ctx.beginPath();
+      ctx.moveTo(i * r * 0.6, r * 0.6);
+      ctx.quadraticCurveTo(i * r * 0.6 - wiggle, r * 1.1, i * r * 0.7 + wiggle, r * 1.45);
+      ctx.stroke();
+    }
+    drawEye(m, 0, -r * 0.2, r * 0.42, form);
+    if (form >= 4) {
+      // grows two more eyes
+      drawEye(m, -r * 0.66, -r * 0.1, r * 0.2, 1);
+      drawEye(m, r * 0.66, -r * 0.1, r * 0.2, 1);
+    }
+    drawMouth(m, r * 0.52, r * 0.36, form);
+  },
+
+  bat(m, r, form, color) {
+    drawWings(r * (0.9 + form * 0.06), Math.sin(m.age * 14) * 0.45, color);
+    for (const side of [-1, 1]) {
+      shape(color, [side * r * 0.2, -r * 0.8], [side * r * 0.8, -r * 1.6], [side * r * 0.95, -r * 0.3]);
+    }
+    dot(0, 0, r, color);
+    drawEye(m, -r * 0.4, -r * 0.2, r * 0.28, form);
+    drawEye(m, r * 0.4, -r * 0.2, r * 0.28, form);
+    drawMouth(m, r * 0.42, r * 0.32, Math.max(2, form));
+  },
+
+  ghost(m, r, form, color) {
+    ctx.globalAlpha = 0.8 + Math.sin(m.age * 2) * 0.15;
+    if (form >= 4) drawHorns(r, 1.2, "#ff4d6d");
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(0, -r * 0.1, r, Math.PI, 0);
+    const wave = Math.sin(m.age * 5) * 4;
+    ctx.lineTo(r, r * 1.2 + wave);
+    ctx.lineTo(r * 0.5, r * 0.85);
+    ctx.lineTo(0, r * 1.3 - wave);
+    ctx.lineTo(-r * 0.5, r * 0.85);
+    ctx.lineTo(-r, r * 1.2 + wave);
+    ctx.closePath();
+    ctx.fill();
+    drawEye(m, -r * 0.4, -r * 0.2, r * 0.27, form);
+    drawEye(m, r * 0.4, -r * 0.2, r * 0.27, form);
+    drawMouth(m, r * 0.42, r * 0.28, form);
+  },
+
+  dragon(m, r, form, color) {
+    drawWings(r, Math.sin(m.age * 6) * 0.3, form >= 4 ? "#7a1f1f" : "#344e41");
+    drawHorns(r, 0.7 + form * 0.2, "#ffe8b0");
+    dot(0, 0, r, color);
+    // snout
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.ellipse(0, r * 0.65, r * 0.68, r * 0.55, 0, 0, Math.PI * 2);
+    ctx.fill();
+    dot(-r * 0.22, r * 0.38, r * 0.08, "#1a1a2e");
+    dot(r * 0.22, r * 0.38, r * 0.08, "#1a1a2e");
+    drawEye(m, -r * 0.42, -r * 0.25, r * 0.25, form);
+    drawEye(m, r * 0.42, -r * 0.25, r * 0.25, form);
+    drawMouth(m, r * 0.78, r * 0.4, form);
+  },
+};
+
 function drawMonster(m) {
+  const form = monsterForm();
+  const color = MONSTERS[m.kind].colors[form - 1];
   const r = m.r;
   ctx.save();
   ctx.translate(m.x, m.y);
 
-  // horns
-  ctx.fillStyle = "#ffe8b0";
-  for (const side of [-1, 1]) {
-    ctx.beginPath();
-    ctx.moveTo(side * r * 0.75, -r * 0.55);
-    ctx.lineTo(side * r * 0.95, -r * 1.35);
-    ctx.lineTo(side * r * 0.3, -r * 0.85);
-    ctx.fill();
+  if (form >= MAX_FORM) {
+    ctx.globalAlpha = 0.22 + Math.sin(m.age * 7) * 0.08;
+    dot(0, 0, r * 1.75, "#ff4d00");
+    ctx.globalAlpha = 1;
+  }
+  if (form >= 3) {
+    // spikes
+    const count = 12;
+    for (let i = 0; i < count; i++) {
+      ctx.save();
+      ctx.rotate((i / count) * Math.PI * 2);
+      shape(color, [-r * 0.2, -r * 0.9], [0, -r * 1.3], [r * 0.2, -r * 0.9]);
+      ctx.restore();
+    }
   }
 
-  // head and wiggling tentacles
-  ctx.fillStyle = m.color;
-  ctx.strokeStyle = m.color;
-  ctx.beginPath();
-  ctx.arc(0, 0, r, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.lineWidth = 9;
-  ctx.lineCap = "round";
-  for (let i = -1; i <= 1; i++) {
-    const wiggle = Math.sin(m.age * 6 + i) * 6;
-    ctx.beginPath();
-    ctx.moveTo(i * r * 0.6, r * 0.6);
-    ctx.quadraticCurveTo(i * r * 0.6 - wiggle, r * 1.1, i * r * 0.7 + wiggle, r * 1.45);
-    ctx.stroke();
+  DRAW_BODY[m.kind](m, r, form, color);
+  ctx.globalAlpha = 1;
+
+  if (form >= MAX_FORM) {
+    shape(
+      "#ffd60a",
+      [-r * 0.45, -r * 0.8],
+      [-r * 0.55, -r * 1.4],
+      [-r * 0.22, -r * 1.1],
+      [0, -r * 1.5],
+      [r * 0.22, -r * 1.1],
+      [r * 0.55, -r * 1.4],
+      [r * 0.45, -r * 0.8]
+    );
   }
-
-  // eye, watching the ship
-  ctx.fillStyle = "#fff";
-  ctx.beginPath();
-  ctx.arc(0, -r * 0.2, r * 0.45, 0, Math.PI * 2);
-  ctx.fill();
-  const look = Math.atan2(ship.y - m.y, ship.x - m.x);
-  ctx.fillStyle = "#1a1a2e";
-  ctx.beginPath();
-  ctx.arc(Math.cos(look) * r * 0.2, -r * 0.2 + Math.sin(look) * r * 0.2, r * 0.2, 0, Math.PI * 2);
-  ctx.fill();
-
-  // mouth glows just before it shoots
-  const aboutToShoot = m.reload < 0.45 && m.age <= m.stay;
-  ctx.fillStyle = aboutToShoot ? "#ff4d6d" : "#1a1a2e";
-  ctx.beginPath();
-  ctx.ellipse(0, r * 0.52, r * 0.38, r * (aboutToShoot ? 0.26 : 0.12), 0, 0, Math.PI * 2);
-  ctx.fill();
+  if (m.damage > 0) {
+    // health left
+    const left = 1 - m.damage / monsterHealth(m);
+    ctx.fillStyle = "#1a1a2e";
+    ctx.fillRect(-r, -r * 1.75, r * 2, 7);
+    ctx.fillStyle = "#80ed99";
+    ctx.fillRect(-r + 1, -r * 1.75 + 1, (r * 2 - 2) * left, 5);
+  }
   ctx.restore();
 }
 
 function drawShot(s) {
-  ctx.fillStyle = "rgba(255, 77, 109, 0.35)";
+  ctx.globalAlpha = 0.35;
+  dot(s.x, s.y, s.r * 2, s.color);
+  ctx.globalAlpha = 1;
+  dot(s.x, s.y, s.r, s.color);
+  dot(s.x, s.y, s.r * 0.45, "#fff");
+}
+
+function drawLaser(l) {
+  ctx.fillStyle = "rgba(255, 214, 10, 0.35)";
+  ctx.fillRect(l.x - 5, l.y - 16, 10, 32);
+  ctx.fillStyle = "#fffbe0";
+  ctx.fillRect(l.x - 2, l.y - 14, 4, 28);
+}
+
+function drawBolt(x, y, size, color) {
+  shape(
+    color,
+    [x + size * 0.15, y - size],
+    [x - size * 0.55, y + size * 0.15],
+    [x - size * 0.05, y + size * 0.15],
+    [x - size * 0.15, y + size],
+    [x + size * 0.55, y - size * 0.2],
+    [x + size * 0.05, y - size * 0.2]
+  );
+}
+
+function drawCrate(c) {
+  ctx.globalAlpha = 0.3 + Math.sin(elapsed * 8) * 0.12;
+  dot(c.x, c.y, c.r * 1.7, "#80ed99");
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = "#2d6a4f";
+  ctx.strokeStyle = "#80ed99";
+  ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.arc(s.x, s.y, s.r * 2, 0, Math.PI * 2);
+  ctx.roundRect(c.x - 18, c.y - 18, 36, 36, 6);
   ctx.fill();
-  ctx.fillStyle = "#ff4d6d";
-  ctx.beginPath();
-  ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
-  ctx.fill();
+  ctx.stroke();
+  drawBolt(c.x, c.y, 13, "#ffd60a");
+}
+
+function drawAmmo() {
+  const low = ammo <= 3;
+  drawBolt(22, 53, 11, low ? "#ff4d6d" : "#ffd60a");
+  ctx.fillStyle = low ? "#ff4d6d" : "#fff";
+  ctx.textAlign = "left";
+  ctx.font = "700 22px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+  ctx.fillText(ammo === 0 ? "Out! Grab a green crate" : ammo, 38, 61);
+}
+
+function drawLevel() {
   ctx.fillStyle = "#fff";
-  ctx.beginPath();
-  ctx.arc(s.x, s.y, s.r * 0.45, 0, Math.PI * 2);
-  ctx.fill();
+  ctx.textAlign = "left";
+  ctx.font = "700 22px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+  ctx.fillText(`Level ${level}`, 14, 30);
+  if (bannerTime === 0) return;
+
+  ctx.globalAlpha = Math.min(1, bannerTime * 2);
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#ffb703";
+  ctx.font = "800 60px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+  ctx.fillText(`Level ${level}`, W / 2, H * 0.45);
+  if (level > 1) {
+    ctx.fillStyle = "#fff";
+    ctx.font = "700 26px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+    const text = level <= MAX_FORM ? "The monsters evolved!" : "Everything is faster!";
+    ctx.fillText(text, W / 2, H * 0.45 + 42);
+  }
+  ctx.globalAlpha = 1;
 }
 
 function drawShip() {
@@ -399,7 +836,7 @@ function drawShip() {
   ctx.fill();
 
   // body
-  ctx.fillStyle = "#dfe6f0";
+  ctx.fillStyle = "#ffd60a";
   ctx.beginPath();
   ctx.moveTo(0, -42);
   ctx.quadraticCurveTo(24, -16, 19, 18);
@@ -410,8 +847,8 @@ function drawShip() {
   ctx.fill();
 
   // astronaut in the window
-  ctx.fillStyle = "#48cae4";
-  ctx.strokeStyle = "#ffb703";
+  ctx.fillStyle = "#fff3b0";
+  ctx.strokeStyle = "#e85d04";
   ctx.lineWidth = 3;
   ctx.beginPath();
   ctx.arc(0, 0, 17, 0, Math.PI * 2);
@@ -446,14 +883,18 @@ function draw() {
   if (!ship) return;
   asteroids.forEach(drawAsteroid);
   monsters.forEach(drawMonster);
+  crates.forEach(drawCrate);
+  lasers.forEach(drawLaser);
   shots.forEach(drawShot);
   if (lives > 0) drawShip();
   for (const s of sparks) {
     ctx.globalAlpha = Math.min(1, s.life * 2);
-    ctx.fillStyle = "#ffb703";
+    ctx.fillStyle = s.color;
     ctx.fillRect(s.x - 2, s.y - 2, 5, 5);
   }
   ctx.globalAlpha = 1;
+  drawLevel();
+  drawAmmo();
 }
 
 // ---------- controls ----------
@@ -461,6 +902,12 @@ function draw() {
 const keyDir = (e) => KEYS[e.key.length === 1 ? e.key.toLowerCase() : e.key];
 
 window.addEventListener("keydown", (e) => {
+  // Enter plays again. The button isn't focused for you, because a player still
+  // hammering Space when the game ends would restart it by accident.
+  if (e.key === "Enter" && !e.repeat && overlay.classList.contains("show") && e.target === document.body) {
+    init();
+    return;
+  }
   const dir = keyDir(e);
   if (!dir || !running || e.metaKey || e.ctrlKey || e.altKey) return;
   e.preventDefault();
@@ -491,11 +938,31 @@ const endDrag = (e) => {
 canvas.addEventListener("pointerup", endDrag);
 canvas.addEventListener("pointercancel", endDrag);
 
+function showMute() {
+  muteBtn.textContent = sound.muted ? "🔇" : "🔊";
+  muteBtn.setAttribute("aria-label", sound.muted ? "Turn sound on" : "Turn sound off");
+}
+muteBtn.addEventListener("click", () => {
+  sound.toggleMute();
+  showMute();
+  muteBtn.blur(); // so Space or Enter mid-game doesn't press it again
+});
+showMute();
+
+fireBtn.addEventListener("pointerdown", (e) => {
+  fireBtn.setPointerCapture(e.pointerId);
+  if (running) held.add("fire");
+});
+fireBtn.addEventListener("lostpointercapture", () => held.delete("fire"));
+fireBtn.addEventListener("contextmenu", (e) => e.preventDefault());
+
 restartBtn.addEventListener("click", init);
 startBtn.addEventListener("click", () => {
   startOverlay.classList.add("hide");
   init();
 });
 
+window.addEventListener("resize", layout);
+
 bestEl.textContent = best;
-draw();
+layout();
