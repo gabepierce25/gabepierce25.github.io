@@ -20,17 +20,17 @@ const LEVEL_SECONDS = 20;
 const HARDEST_LEVEL = 6; // speeds and spawn rates reach full difficulty here
 // Hand tuning for single levels, on top of the steady climb. Below 1 is easier,
 // above 1 is harder; levels not listed are 1.
-const LEVEL_TUNING = { 1: 0.75, 2: 0.75, 3: 0.8, 4: 1.12, 5: 1.05 };
+const LEVEL_TUNING = { 1: 0.75, 2: 0.75, 3: 0.8, 4: 1.12, 5: 1.12 };
 const MAX_FORM = 5; // monsters evolve once per level, up to this form
 const BANNER_SECONDS = 2.2;
 const BACKDROP_SECONDS = 1.5; // fade from one level's background to the next
-const BOSS_EVERY = 5; // a boss guards every fifth level
+const BOSS_EVERY = 3; // a boss guards every third level
 const BOSS_COLORS = ["#7209b7", "#0077b6", "#bc3908", "#343a40"]; // then around again
 const CHARGE_SECONDS = 1.2; // warning before the eye lasers fire
 const BEAM_SECONDS = 1.1;
 const BEAM_WIDTH = 26;
 
-// for testing: /space/?level=5 starts at that level (and doesn't save a best score)
+// for testing: /space/?level=3 starts at that level (and doesn't save a best score)
 const testLevel = Number(new URLSearchParams(location.search).get("level")) || 0;
 const START_LEVEL = testLevel ? Math.min(50, Math.max(1, Math.floor(testLevel))) : 1;
 const SHOT_R = 7;
@@ -220,7 +220,7 @@ function layout() {
     W = Math.round(H * clamp(areaW / areaH, MIN_ASPECT, MAX_ASPECT));
     canvas.width = W;
     canvas.height = H;
-    backdrop = paintBackground(level || START_LEVEL, W, H);
+    backdrop = paintBackground(level || START_LEVEL, W, H, BOSS_EVERY);
     backdropFade = 0;
   }
   const scale = Math.min(areaW / W, areaH / H);
@@ -313,7 +313,7 @@ function kindsFirstSeenAt(n) {
 function startLevel() {
   level += 1;
   oldBackdrop = backdrop;
-  backdrop = paintBackground(level, W, H);
+  backdrop = paintBackground(level, W, H, BOSS_EVERY);
   backdropFade = level === START_LEVEL ? 0 : BACKDROP_SECONDS;
   levelTime = 0;
   bannerTime = BANNER_SECONDS;
@@ -341,7 +341,7 @@ function levelUp() {
 
 function spawnBoss() {
   const rank = level / BOSS_EVERY; // 1 for the first boss, 2 for the next...
-  const health = Math.max(22, 20 + 10 * (rank - 1));
+  const health = 22 + 6 * (rank - 1);
   boss = {
     kind: "cyclops",
     color: BOSS_COLORS[(rank - 1) % BOSS_COLORS.length],
@@ -362,6 +362,7 @@ function spawnBoss() {
     reload: 1,
     stay: Infinity,
     damage: 0,
+    form: MAX_FORM,
   };
   // everyone else clears off
   for (const m of monsters) m.stay = 0;
@@ -369,9 +370,9 @@ function spawnBoss() {
 
 const eyeOf = (b) => ({ x: b.x, y: b.y - b.r * 0.2 });
 
-// one beam for the first boss, then two, then three
+// one beam for the first boss, two for the next two, then three
 function beamAngles(b) {
-  const count = Math.min(3, b.rank);
+  const count = Math.min(3, Math.ceil((b.rank + 1) / 2));
   return Array.from({ length: count }, (_, i) => b.aim + (i - (count - 1) / 2) * 0.5);
 }
 
@@ -1078,7 +1079,7 @@ const DRAW_BODY = {
 };
 
 function drawMonster(m) {
-  const form = monsterForm();
+  const form = m.form || monsterForm();
   const color = m.color || MONSTERS[m.kind].colors[form - 1];
   const r = m.r;
   ctx.save();

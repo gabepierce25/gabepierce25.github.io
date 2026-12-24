@@ -1,17 +1,17 @@
 // A painted background for each level. Each is drawn once onto its own canvas,
-// so it costs almost nothing per frame. They repeat after the last one.
+// so it costs almost nothing per frame. Each set repeats after its last one.
 // Colors stay dark and scenery stays dim so shots and asteroids stand out.
 const paintBackground = (() => {
   // x and y are 0 to 1 across the board, sizes are in board units (720 tall)
-  const BACKGROUNDS = [
-    // 1: calm deep space, just stars
+  const LEVELS = [
+    // calm deep space, just stars
     { sky: ["#16213e", "#16213e"], clouds: [] },
-    // 2: purple nebula
+    // purple nebula
     {
       sky: ["#1b1035", "#2d1457"],
       clouds: [["#7b2cbf", 0.25, 0.35, 420], ["#c9184a", 0.8, 0.7, 380], ["#5a189a", 0.6, 0.15, 300]],
     },
-    // 3: over a green planet
+    // over a green planet
     {
       sky: ["#061a1f", "#0b3027"],
       clouds: [["#2d6a4f", 0.7, 0.3, 360]],
@@ -20,19 +20,13 @@ const paintBackground = (() => {
         p.planet(0.15, 0.3, 34, "#b7e4c7", "#74a78a");
       },
     },
-    // 4: ringed planet at dusk
+    // ringed planet at dusk
     {
       sky: ["#2b1330", "#4a2125"],
       clouds: [["#e85d04", 0.2, 0.9, 420]],
       scene: (p) => p.planet(0.8, 0.36, 105, "#e09f5a", "#9c5a2c", "#f2cc8f"),
     },
-    // 5: boss, lava world
-    {
-      sky: ["#1a0508", "#4a0d0d"],
-      clouds: [["#d00000", 0.5, 1, 560], ["#ff5400", 0.15, 0.95, 280], ["#ff5400", 0.88, 0.98, 300]],
-      scene: (p) => p.mountains("#12030a", 90),
-    },
-    // 6: ice moons
+    // ice moons
     {
       sky: ["#062436", "#0d4a5c"],
       clouds: [["#48cae4", 0.75, 0.2, 360]],
@@ -41,19 +35,13 @@ const paintBackground = (() => {
         p.planet(0.84, 0.3, 48, "#e0fbfc", "#8fb8c4");
       },
     },
-    // 7: spiral galaxy
+    // spiral galaxy
     {
       sky: ["#120a2a", "#1d0f3d"],
       clouds: [["#3a0ca3", 0.5, 0.5, 520]],
       scene: (p) => p.galaxy(0.62, 0.45, 300, "#f72585", "#ffc8dd"),
     },
-    // 8: near a sun
-    {
-      sky: ["#2e1503", "#402008"],
-      clouds: [["#ffb703", 1, 0.1, 620], ["#fb8500", 0.9, 0.2, 420]],
-      scene: (p) => p.glow(1, 0.05, 170, "#ffd166"),
-    },
-    // 9: northern lights over the hills
+    // northern lights over the hills
     {
       sky: ["#04121f", "#06281f"],
       clouds: [],
@@ -62,11 +50,27 @@ const paintBackground = (() => {
         p.mountains("#020b10", 70);
       },
     },
-    // 10: boss, black hole
+  ];
+
+  // boss levels have their own set
+  const BOSS_LEVELS = [
+    // lava world
+    {
+      sky: ["#1a0508", "#4a0d0d"],
+      clouds: [["#d00000", 0.5, 1, 560], ["#ff5400", 0.15, 0.95, 280], ["#ff5400", 0.88, 0.98, 300]],
+      scene: (p) => p.mountains("#12030a", 90),
+    },
+    // black hole
     {
       sky: ["#050308", "#0d0614"],
       clouds: [["#7b2cbf", 0.5, 0.5, 480]],
       scene: (p) => p.blackHole(0.5, 0.52, 115),
+    },
+    // near a sun
+    {
+      sky: ["#2e1503", "#402008"],
+      clouds: [["#ffb703", 1, 0.1, 620], ["#fb8500", 0.9, 0.2, 420]],
+      scene: (p) => p.glow(1, 0.05, 170, "#ffd166"),
     },
   ];
 
@@ -196,8 +200,12 @@ const paintBackground = (() => {
     };
   }
 
-  return (level, W, H) => {
-    const { sky, clouds, scene } = BACKGROUNDS[(level - 1) % BACKGROUNDS.length];
+  return (level, W, H, bossEvery) => {
+    const bossesSoFar = Math.floor(level / bossEvery);
+    const { sky, clouds, scene } =
+      level % bossEvery === 0
+        ? BOSS_LEVELS[(bossesSoFar - 1) % BOSS_LEVELS.length]
+        : LEVELS[(level - bossesSoFar - 1) % LEVELS.length];
     const canvas = document.createElement("canvas");
     canvas.width = W;
     canvas.height = H;
