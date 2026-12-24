@@ -145,6 +145,12 @@ const sound = (() => {
     heart: (t) => {
       [67, 72, 76].forEach((n, i) => tone("triangle", hz(n), hz(n), t + i * 0.08, 0.24, 0.35));
     },
+    warp: (t) => {
+      tone("sawtooth", 55, 420, t, 2.3, 0.22);
+      tone("sine", 900, 70, t, 2.3, 0.3);
+      hiss("bandpass", 700, t, 1.9, 0.45);
+      [72, 79, 84, 91].forEach((n, i) => tone("triangle", hz(n), hz(n), t + 2.35 + i * 0.07, 0.5, 0.25));
+    },
     token: (t) => {
       tone("square", hz(83), hz(83), t, 0.07, 0.1);
       tone("square", hz(88), hz(88), t + 0.06, 0.2, 0.1);

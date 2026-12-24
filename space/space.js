@@ -21,7 +21,10 @@ const HARDEST_LEVEL = 6; // speeds and spawn rates reach full difficulty here
 // Hand tuning for single levels, on top of the steady climb. Below 1 is easier,
 // above 1 is harder; levels not listed are 1.
 const LEVEL_TUNING = { 1: 0.75, 2: 0.75, 3: 0.8, 4: 1.12, 5: 1.12 };
-const CHECKPOINT_EVERY = 2; // levels
+const CHECKPOINT_EVERY = 2; // levels, plus the start of every galaxy
+const COLLECT_SECONDS = 1.2; // after a boss, everything it dropped flies to the ship
+const PULL_SECONDS = 2.4; // then the black hole pulls the ship in
+const STAR_COLORS = ["#ffffff", "#ffc8dd", "#a2d2ff", "#fff3b0", "#caffbf", "#e0aaff"]; // one per galaxy
 const HEART_SECONDS = 9; // between hearts floating in while you're hurt
 const BOSS_HEART_SECONDS = 15; // slower in boss fights
 const MONSTER_HEART_CHANCE = 0.25; // that a killed monster drops one
@@ -257,7 +260,8 @@ const held = new Set();
 let ship, asteroids, monsters, shots, lasers, crates, hearts, heartTimer, coins, sparks, tokensFound, spikeTimer;
 let score, lives, elapsed, asteroidTimer, monsterTimer, lastFrame;
 let trailPoints = [], trailBits = [];
-let level, levelTime, bannerTime, bannerText, bannerNote, firstLevel, newKinds, ammo, reload, crateTimer, boss;
+let level, levelTime, bannerTime, bannerTitle, bannerText, bannerNote, firstLevel, newKinds, ammo, reload, crateTimer, boss;
+let warp = null, flashTime = 0; // the black hole ride, and the flash at its end
 let backdrop, oldBackdrop, backdropFade = 0, shakeTime = 0;
 let best = Number(localStorage.getItem("spaceBest") || 0);
 let running = false;
@@ -280,6 +284,17 @@ function layout() {
   if (!running) draw();
 }
 
+// ---------- galaxies and account level ----------
+
+// Levels keep counting up inside the game (difficulty, bosses, checkpoints), but
+// the player sees them in galaxies of three, each ending with a boss.
+const galaxyOf = (n) => Math.ceil(n / BOSS_EVERY);
+const levelInGalaxy = (n) => ((n - 1) % BOSS_EVERY) + 1;
+const levelName = (n) => `Galaxy ${galaxyOf(n)}, Level ${levelInGalaxy(n)}`;
+
+// goes up by one for every boss beaten, in any run, and is kept between visits
+let account = Math.floor(Number(localStorage.getItem("spaceAccount"))) || 0;
+
 // ---------- checkpoints ----------
 
 // the furthest one reached, kept between visits
@@ -293,9 +308,12 @@ try {
   // unreadable save: no checkpoint
 }
 
+if (account < 1) account = checkpoint ? galaxyOf(checkpoint.level) : 1;
+
 function reachCheckpoint() {
   bannerNote = "";
-  if (testLevel || level % CHECKPOINT_EVERY !== 0) return;
+  if (testLevel || level === 1) return;
+  if (level % CHECKPOINT_EVERY !== 0 && levelInGalaxy(level) !== 1) return;
   if (checkpoint && level <= checkpoint.level) return;
   checkpoint = { level, score };
   localStorage.setItem("spaceCheckpoint", JSON.stringify(checkpoint));
@@ -306,7 +324,7 @@ function reachCheckpoint() {
 function showContinue() {
   for (const button of document.querySelectorAll(".continue")) {
     button.hidden = !checkpoint;
-    if (checkpoint) button.textContent = `Continue: Level ${checkpoint.level}`;
+    if (checkpoint) button.textContent = `Continue: ${levelName(checkpoint.level)}`;
   }
   for (const button of [startBtn, restartBtn]) button.classList.toggle("secondary", Boolean(checkpoint));
   startBtn.textContent = checkpoint ? "New Game" : "Start Game";
@@ -347,6 +365,8 @@ function init(from) {
   firstLevel = from.level;
   newKinds = [];
   boss = null;
+  warp = null;
+  flashTime = 0;
   updateScoreboard();
   overlay.classList.remove("show");
   running = true;
@@ -415,13 +435,15 @@ function startLevel() {
   backdropFade = level === firstLevel ? 0 : BACKDROP_SECONDS;
   levelTime = 0;
   bannerTime = BANNER_SECONDS;
+  bannerTitle = `Level ${levelInGalaxy(level)}`;
   newKinds.push(...kindsFirstSeenAt(level));
   sound.setLevel(level, level % BOSS_EVERY === 0);
   if (level % BOSS_EVERY === 0) {
     spawnBoss();
     bannerText = `${boss.type === "flower" ? "SUPER BOSS" : "BOSS"}: ${BOSS_NAMES[boss.type]}!`;
-  } else if (level === 1) {
-    bannerText = "";
+  } else if (level === firstLevel) {
+    bannerTitle = `Galaxy ${galaxyOf(level)}`;
+    bannerText = `Level ${levelInGalaxy(level)}`;
   } else {
     bannerText = level <= MAX_FORM ? "The monsters evolved!" : "Everything is faster!";
   }
@@ -529,6 +551,155 @@ function turnAim(b, maxTurn) {
   const eye = eyeOf(b);
   const want = Math.atan2(ship.y - eye.y, ship.x - eye.x);
   b.aim += clamp(want - b.aim, -maxTurn, maxTurn);
+}
+
+// ---------- the black hole ride ----------
+
+function startWarp() {
+  if (!testLevel) {
+    account += 1;
+    localStorage.setItem("spaceAccount", String(account));
+  }
+  warp = { time: 0, x: W / 2, y: H * 0.38, scale: 1, spin: 0, from: null };
+  ship.safe = Infinity;
+  lasers = [];
+  held.clear();
+  bannerTime = BANNER_SECONDS;
+  bannerTitle = "Boss defeated!";
+  bannerText = "";
+  bannerNote = "";
+  sound.stopMusic();
+}
+
+function updateWarp(dt) {
+  elapsed += dt;
+  bannerTime = Math.max(0, bannerTime - dt);
+  shakeTime = Math.max(0, shakeTime - dt);
+  updateTrail(dt);
+  for (const s of sparks) {
+    move(s, dt);
+    s.life -= dt;
+  }
+  sparks = sparks.filter((s) => s.life > 0);
+  warp.time += dt;
+
+  // first, everything the boss dropped comes to you
+  const late = warp.time >= COLLECT_SECONDS;
+  const flyIn = (list, take) =>
+    list.filter((t) => {
+      const dist = Math.hypot(ship.x - t.x, ship.y - t.y);
+      const step = Math.min(dist, 950 * dt);
+      t.x += ((ship.x - t.x) / (dist || 1)) * step;
+      t.y += ((ship.y - t.y) / (dist || 1)) * step;
+      if (dist > 45 && !late) return true;
+      take();
+      return false;
+    });
+  coins = flyIn(coins, takeCoin);
+  crates = flyIn(crates, takeCrate);
+  hearts = flyIn(hearts, takeHeart);
+  if (!late) return;
+
+  // then the hole opens and pulls in the ship and any asteroids
+  if (!warp.from) {
+    warp.from = {
+      dist: Math.hypot(ship.x - warp.x, ship.y - warp.y),
+      angle: Math.atan2(ship.y - warp.y, ship.x - warp.x),
+    };
+    sound.play("warp");
+    shake(PULL_SECONDS * 0.8);
+  }
+  const progress = Math.min(1, (warp.time - COLLECT_SECONDS) / PULL_SECONDS);
+  const pull = progress ** 2.2;
+  const angle = warp.from.angle + pull * 8;
+  ship.x = warp.x + Math.cos(angle) * warp.from.dist * (1 - pull);
+  ship.y = warp.y + Math.sin(angle) * warp.from.dist * (1 - pull);
+  warp.scale = 1 - pull * 0.95;
+  warp.spin = pull * 14;
+  for (const a of asteroids) {
+    a.x += (warp.x - a.x) * Math.min(1, dt * (1 + progress * 5));
+    a.y += (warp.y - a.y) * Math.min(1, dt * (1 + progress * 5));
+    a.angle += dt * 9;
+  }
+  asteroids = asteroids.filter((a) => Math.hypot(a.x - warp.x, a.y - warp.y) > 40);
+  if (progress === 1) enterGalaxy();
+}
+
+// a fresh run in a new galaxy: full hearts, topped-up ammo, clear skies
+function enterGalaxy() {
+  warp = null;
+  flashTime = 1;
+  shakeTime = 0;
+  asteroids = [];
+  monsters = [];
+  shots = [];
+  lasers = [];
+  trailPoints = [];
+  trailBits = [];
+  ship.x = W / 2;
+  ship.y = H * 0.8;
+  ship.safe = SAFE_SECONDS;
+  lives = maxLives();
+  ammo = Math.max(ammo, START_AMMO + owned.ammo * 5);
+  updateScoreboard();
+  sound.startMusic();
+  levelUp();
+  asteroidTimer = 1.5;
+  monsterTimer = 4;
+  bannerTime = BANNER_SECONDS + 1;
+  bannerTitle = `Galaxy ${galaxyOf(level)}`;
+  bannerText = testLevel ? "Welcome to a new galaxy!" : `Account Level ${account}!`;
+}
+
+function takeCoin() {
+  tokens += 1;
+  tokensFound += 1;
+  saveTokens();
+  sound.play("token");
+}
+
+function takeCrate() {
+  ammo = Math.min(maxAmmo(), ammo + CRATE_AMMO + owned.ammo * 5);
+  sound.play("pickup");
+}
+
+function takeHeart() {
+  lives = Math.min(maxLives(), lives + 1);
+  updateScoreboard();
+  sound.play("heart");
+}
+
+function drawWarp() {
+  const open = clamp((warp.time - COLLECT_SECONDS + 0.4) / 0.9, 0, 1);
+  if (open === 0) return;
+  const size = 105 * open * (1 + Math.sin(elapsed * 9) * 0.03);
+  ctx.save();
+  ctx.translate(warp.x, warp.y);
+  // everything darkens around it
+  const shade = ctx.createRadialGradient(0, 0, size * 0.6, 0, 0, size * 5);
+  shade.addColorStop(0, "rgba(60, 9, 108, 0.75)");
+  shade.addColorStop(1, "rgba(5, 3, 8, 0)");
+  ctx.fillStyle = shade;
+  ctx.fillRect(-W * 2, -H * 2, W * 4, H * 4);
+  // swirling arms
+  const colors = ["#ff9e00", "#f72585", "#7b2cbf", "#48cae4"];
+  ctx.lineCap = "round";
+  for (let arm = 0; arm < 12; arm++) {
+    ctx.strokeStyle = colors[arm % 4];
+    ctx.globalAlpha = 0.6 * open;
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    for (let i = 0; i <= 14; i++) {
+      const angle = (arm / 12) * Math.PI * 2 + elapsed * 4 - i * 0.13;
+      const dist = size * (1.02 + i * 0.13);
+      ctx.lineTo(Math.cos(angle) * dist, Math.sin(angle) * dist);
+    }
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+  dot(0, 0, size * 1.08, "#ffd166");
+  dot(0, 0, size, "#000");
+  ctx.restore();
 }
 
 // ---------- trails ----------
@@ -849,8 +1020,7 @@ function damageBoss(x, y, power) {
   lives = Math.min(maxLives(), lives + 1); // one heart back for winning
   sound.play("boom");
   addScore(100);
-  levelUp();
-  bannerText = "Boss defeated!";
+  startWarp();
 }
 
 function addAsteroid(x, y, r, vx, vy, iron = false) {
@@ -1062,12 +1232,17 @@ function placeShip(x, y) {
 }
 
 function update(dt) {
+  flashTime = Math.max(0, flashTime - dt);
+  if (warp) {
+    updateWarp(dt);
+    return;
+  }
   elapsed += dt;
   bannerTime = Math.max(0, bannerTime - dt);
   shakeTime = Math.max(0, shakeTime - dt);
   backdropFade = Math.max(0, backdropFade - dt);
   // a boss level lasts until the boss is beaten
-  if (!boss) levelTime += dt;
+  if (!boss && !warp) levelTime += dt;
   if (levelTime >= LEVEL_SECONDS) levelUp();
   const hard = difficulty();
   const form = monsterForm();
@@ -1188,8 +1363,7 @@ function update(dt) {
     // easier to grab than a hit is to take
     c.taken = Math.hypot(c.x - ship.x, c.y - ship.y) < c.r + 38;
     if (c.taken) {
-      ammo = Math.min(maxAmmo(), ammo + CRATE_AMMO + owned.ammo * 5);
-      sound.play("pickup");
+      takeCrate();
     }
   }
   crates = crates.filter((c) => !c.taken && c.y < H + 30);
@@ -1198,9 +1372,7 @@ function update(dt) {
     move(h, dt);
     h.taken = Math.hypot(h.x - ship.x, h.y - ship.y) < h.r + 38;
     if (h.taken) {
-      lives = Math.min(maxLives(), lives + 1);
-      updateScoreboard();
-      sound.play("heart");
+      takeHeart();
     }
   }
   hearts = hearts.filter((h) => !h.taken && h.y < H + 30);
@@ -1209,10 +1381,7 @@ function update(dt) {
     move(c, dt);
     c.taken = Math.hypot(c.x - ship.x, c.y - ship.y) < c.r + 38;
     if (c.taken) {
-      tokens += 1;
-      tokensFound += 1;
-      saveTokens();
-      sound.play("token");
+      takeCoin();
     }
   }
   coins = coins.filter((c) => !c.taken && c.y < H + 20);
@@ -1257,7 +1426,7 @@ function gameOver() {
   }
   updateScoreboard();
   const seconds = Math.floor(elapsed);
-  overlayMsg.textContent = `You reached level ${level}, scored ${score}, and survived ${seconds} second${seconds === 1 ? "" : "s"}. You found ${tokensFound} token${tokensFound === 1 ? "" : "s"}.`;
+  overlayMsg.textContent = `You reached ${levelName(level)}, scored ${score}, and survived ${seconds} second${seconds === 1 ? "" : "s"}. You found ${tokensFound} token${tokensFound === 1 ? "" : "s"}.`;
   showTokens();
   showContinue();
   overlay.classList.add("show");
@@ -1276,7 +1445,7 @@ function frame(now) {
 // ---------- drawing ----------
 
 function drawStars() {
-  ctx.fillStyle = "#fff";
+  ctx.fillStyle = STAR_COLORS[(galaxyOf(level || START_LEVEL) - 1) % STAR_COLORS.length];
   for (const s of stars) {
     ctx.globalAlpha = 0.25 + s.size * 0.25;
     const y = (s.y + (elapsed || 0) * s.size * 28) % H;
@@ -1784,10 +1953,13 @@ function drawTokenCount() {
   ctx.textAlign = "left";
   ctx.font = "700 22px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
   ctx.fillText(tokens, 38, 92);
+  ctx.font = "700 18px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+  ctx.fillStyle = "#e0aaff";
+  ctx.fillText(`Galaxy ${galaxyOf(level)}`, 14, 119);
   if (username) {
     ctx.font = "700 18px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
     ctx.fillStyle = "#ffd60a";
-    ctx.fillText(username, 14, 120);
+    ctx.fillText(username, 14, 144);
   }
 }
 
@@ -1804,14 +1976,15 @@ function drawLevel() {
   ctx.fillStyle = "#fff";
   ctx.textAlign = "left";
   ctx.font = "700 22px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
-  ctx.fillText(`Level ${level}`, 14, 30);
+  ctx.fillText(`Level ${levelInGalaxy(level)}`, 14, 30);
   if (bannerTime === 0) return;
 
   ctx.globalAlpha = Math.min(1, bannerTime * 2);
   ctx.textAlign = "center";
   ctx.fillStyle = "#ffb703";
   ctx.font = "800 60px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
-  ctx.fillText(`Level ${level}`, W / 2, H * 0.45);
+  if (W < 600 && bannerTitle.length > 10) ctx.font = ctx.font.replace("60px", "42px");
+  ctx.fillText(bannerTitle, W / 2, H * 0.45);
   if (bannerText) {
     ctx.fillStyle = "#fff";
     ctx.font = "700 26px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
@@ -2011,8 +2184,12 @@ function drawShip() {
   ctx.save();
   ctx.translate(ship.x, ship.y);
   // see-through pulse while it can't be hit
-  if (ship.safe > 0) ctx.globalAlpha = 0.55 + 0.3 * Math.sin(ship.safe * 14);
+  if (ship.safe > 0 && !warp) ctx.globalAlpha = 0.55 + 0.3 * Math.sin(ship.safe * 14);
   const ready = spikeTimer > 0 ? 1 - spikeTimer / spikeRecharge() : 1;
+  if (warp) {
+    ctx.rotate(warp.spin);
+    ctx.scale(warp.scale, warp.scale);
+  }
   paintShip(ctx, owned.ship, owned.guns, elapsed, ready);
   ctx.restore();
 }
@@ -2050,6 +2227,7 @@ function draw() {
     ctx.restore();
     return;
   }
+  if (warp) drawWarp();
   asteroids.forEach(drawAsteroid);
   monsters.forEach(drawMonster);
   if (boss) {
@@ -2072,6 +2250,12 @@ function draw() {
   }
   ctx.globalAlpha = 1;
   ctx.restore();
+  // white-out while passing through, fading on the other side
+  const through = warp ? clamp((warp.time - COLLECT_SECONDS - PULL_SECONDS + 0.45) / 0.45, 0, 1) : flashTime;
+  if (through > 0) {
+    ctx.fillStyle = `rgba(255, 255, 255, ${through * (calm.matches ? 0.5 : 1)})`;
+    ctx.fillRect(0, 0, W, H);
+  }
   if (boss) drawBossHealth(boss);
   drawLevel();
   drawAmmo();
@@ -2393,7 +2577,8 @@ function giveGifts() {
 }
 
 function showName() {
-  document.getElementById("welcome").textContent = username ? `Welcome, ${username}!` : "";
+  document.getElementById("welcome").textContent =
+    (username ? `Welcome, ${username}! ` : "") + `Account Level ${account}`;
   document.getElementById("inventory-title").textContent = username ? `${username}'s Inventory` : "Your Inventory";
 }
 
@@ -2401,6 +2586,7 @@ function showInventory() {
   showTokens();
   showName();
   const stats = {
+    "Account level": account,
     Ship: `Level ${owned.ship + 1} of ${SHIPS.length}`,
     Guns: `${owned.guns} of ${UPGRADES.guns.costs.length}`,
     "Ammo crates": `${owned.ammo} of ${UPGRADES.ammo.costs.length}`,
@@ -2511,7 +2697,7 @@ canvas.addEventListener("pointerdown", (e) => {
 });
 canvas.addEventListener("pointermove", (e) => {
   if (!drag || e.pointerId !== drag.id) return;
-  if (running) {
+  if (running && !warp) {
     const scale = (W / canvas.clientWidth) * 1.25;
     placeShip(ship.x + (e.clientX - drag.x) * scale, ship.y + (e.clientY - drag.y) * scale);
   }
