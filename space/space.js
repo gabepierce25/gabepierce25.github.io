@@ -1492,15 +1492,27 @@ function paintShip(g, version, guns, time, spikesReady = 1, skin = skins.wearing
   }
 
   const sleek = version > 0;
+  // a wing or fin, covered by the skin if there is one
+  const fin = (side, ...points) => {
+    poly(wings, ...points);
+    if (!SKINS[skin].paint) return;
+    g.save();
+    g.clip();
+    g.translate(side * 26, 0);
+    SKINS[skin].paint(g, time);
+    g.restore();
+    // a touch darker than the body, so the two don't blend together
+    poly("rgba(0, 0, 0, 0.16)", ...points);
+  };
   for (const side of [-1, 1]) {
     if (sleek) {
       // swept-back jet wings with a colored edge, and a small tail fin
       const span = 36 + version * 0.6;
-      poly(wings, [side * 12, -8], [side * span, 16], [side * span, 25], [side * 14, 21]);
+      fin(side, [side * 12, -8], [side * span, 16], [side * span, 25], [side * 14, 21]);
       poly("rgba(0, 0, 0, 0.25)", [side * 14, 14], [side * span, 21], [side * span, 25], [side * 14, 21]);
-      poly(wings, [side * 7, 20], [side * 17, 34], [side * 7, 31]);
+      fin(side, [side * 7, 20], [side * 17, 34], [side * 7, 31]);
     } else {
-      poly(wings, [side * 16, 2], [side * 32, 28], [side * 12, 24]);
+      fin(side, [side * 16, 2], [side * 32, 28], [side * 12, 24]);
     }
     if (engines) {
       g.fillStyle = "#6c757d";

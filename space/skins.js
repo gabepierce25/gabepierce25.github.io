@@ -1,5 +1,6 @@
-// Ship skins, bought with tokens in the skin shop. Each `paint` covers the ship's
-// body, which is already clipped to shape: about 40 wide and 80 tall around 0, 0.
+// Ship skins, bought with tokens in the skin shop. Each `paint` fills an area
+// 60 wide and 90 tall around 0, 0. It's used for the body and again for each wing,
+// already clipped to shape.
 const SKINS = (() => {
   const fill = (g, color) => {
     g.fillStyle = color;
@@ -78,7 +79,8 @@ const SKINS = (() => {
         for (let i = 0; i < 8; i++) {
           const y = -40 + i * 10;
           for (const side of [-1, 1]) {
-            poly(g, "#1a1a1a", [[side * 28, y - 1], [side * 28, y + 5], [side * (4 + (i % 2) * 5), y + 6]]);
+            const from = 30 - (i % 2) * 6;
+            poly(g, "#1a1a1a", [[side * from, y - 5], [side * from, y + 4], [side * (i % 2) * 3, y + 6]]);
           }
         }
       },
@@ -106,7 +108,7 @@ const SKINS = (() => {
       paint(g, time) {
         fill(g, "#3a0ca3");
         const color = Math.sin(time * 6) > 0 ? "#ffe94e" : "#fff6b0";
-        for (const [x, y] of [[-12, -22], [12, -12], [-13, 14], [13, 22]]) {
+        for (const [x, y] of [[-12, -22], [12, -12], [0, 13], [-13, 14], [13, 22]]) {
           poly(g, color, [
             [x + 2, y - 13], [x - 6, y + 2], [x - 1, y + 2], [x - 3, y + 13], [x + 6, y - 3], [x + 1, y - 3],
           ]);
