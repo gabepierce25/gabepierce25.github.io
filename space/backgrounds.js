@@ -4,8 +4,8 @@
 const paintBackground = (() => {
   // x and y are 0 to 1 across the board, sizes are in board units (720 tall)
   const BACKGROUNDS = [
-    // 1: calm deep space, with a moon
-    { sky: ["#16213e", "#16213e"], clouds: [], scene: (p) => p.planet(0.86, 0.2, 60, "#8d99ae", "#5c677d") },
+    // 1: calm deep space, just stars
+    { sky: ["#16213e", "#16213e"], clouds: [] },
     // 2: purple nebula
     {
       sky: ["#1b1035", "#2d1457"],
