@@ -174,6 +174,8 @@ const SKINS = (() => {
     grayson: {
       name: "Grayson",
       cost: 1000,
+      // a flash sale: this price until the moment in `ends`, then `cost` again
+      sale: { cost: 15, ends: 1798136969000 },
       legendary: true, // gets a gold aura, orbiting sparkles and a glitter trail
       // can't be bought after this moment (local time); anyone who has it keeps it
       until: new Date(2027, 0, 31, 23, 59, 59),

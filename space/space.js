@@ -1759,6 +1759,18 @@ function showShop() {
 
 // ---------- skin shop ----------
 
+const shownPrices = {};
+
+// keeps a sale countdown ticking while the shop is open, and the price honest
+setInterval(() => {
+  if (skinShop.hidden) return;
+  for (const [id, skin] of Object.entries(SKINS)) {
+    if (!skin.sale || skins.owned.includes(id)) continue;
+    if (shownPrices[id] !== priceOf(skin)) showSkins();
+    else skinCards.querySelector(".legendary small").textContent = timeLeft(skin);
+  }
+}, 1000);
+
 function showSkins() {
   showTokens();
   const total = Object.keys(SKINS).length;
@@ -1766,6 +1778,8 @@ function showSkins() {
   skinCards.replaceChildren(
     ...Object.entries(SKINS).map(([id, skin]) => {
       const have = skins.owned.includes(id);
+      const price = priceOf(skin);
+      shownPrices[id] = price;
       const wearing = skins.wearing === id;
       const card = document.createElement("div");
       card.className = "skin-card";
@@ -1787,9 +1801,9 @@ function showSkins() {
       } else {
         const coin = document.createElement("span");
         coin.className = "coin";
-        button.append(coin, ` ${skin.cost.toLocaleString("en-US")}`);
-        button.setAttribute("aria-label", `Buy the ${skin.name} skin for ${skin.cost} tokens`);
-        button.disabled = tokens < skin.cost;
+        button.append(coin, ` ${price.toLocaleString("en-US")}`);
+        button.setAttribute("aria-label", `Buy the ${skin.name} skin for ${price} tokens`);
+        button.disabled = tokens < price;
       }
       button.addEventListener("click", () => pickSkin(id));
       card.append(shipPicture(owned.ship, owned.guns, 84, id), name);
@@ -1811,7 +1825,15 @@ function showSkins() {
 // limited skins can't be bought once their time is up
 const onSale = (skin) => !skin.until || Date.now() < skin.until;
 
+const saleLeft = (skin) => (skin.sale ? Math.max(0, skin.sale.ends - Date.now()) : 0);
+const priceOf = (skin) => (saleLeft(skin) > 0 ? skin.sale.cost : skin.cost);
+
 function timeLeft(skin) {
+  const sale = saleLeft(skin);
+  if (sale > 0) {
+    const seconds = Math.ceil(sale / 1000);
+    return `SALE! Ends in ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+  }
   const days = Math.ceil((skin.until - Date.now()) / 86400000);
   return days > 1 ? `Limited time: ${days} days left` : "Limited time: LAST DAY!";
 }
@@ -1819,8 +1841,14 @@ function timeLeft(skin) {
 // buys the skin if needed, then puts it on
 function pickSkin(id) {
   if (!skins.owned.includes(id)) {
-    if (tokens < SKINS[id].cost || !onSale(SKINS[id])) return;
-    tokens -= SKINS[id].cost;
+    // the price may have changed since the shop was opened
+    const price = priceOf(SKINS[id]);
+    if (price !== shownPrices[id]) {
+      showSkins();
+      return;
+    }
+    if (tokens < price || !onSale(SKINS[id])) return;
+    tokens -= price;
     skins.owned.push(id);
     saveTokens();
     sound.play("buy");
