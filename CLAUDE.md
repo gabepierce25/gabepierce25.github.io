@@ -1,6 +1,6 @@
 # gabepierce.com
 
-Personal site for Gabe Pierce, hosted on GitHub Pages. **Currently the site is a small collection of browser games**: the homepage is a game menu, and each game lives in its own folder (`/snake/`, `/space/`). The site may grow beyond games later, so don't assume that's permanent when making changes.
+Personal site for Gabe Pierce, hosted on GitHub Pages. **Currently the site is a small collection of browser games**: the homepage is a game menu, and each game lives in its own folder (`/snake/`, `/space/`, `/golf/`). The site may grow beyond games later, so don't assume that's permanent when making changes.
 
 > **Keep this file updated.** Whenever a future session makes a meaningful change to the site (features, deploy setup, DNS, third-party services, etc.), update the relevant section below before finishing.
 
@@ -27,6 +27,7 @@ The domain `gabepierce.com` is registered with **Squarespace**, not GitHub or a 
 - `index.html` — the homepage: a menu with one card per game. Every page has its own favicon links and Open Graph / Twitter Card meta tags.
 - `snake/index.html`, `snake/snake.js` — Gabe Snake (was the homepage until the menu was added).
 - `space/index.html`, `space/space.js` — Grayson's Spaceship Adventure.
+- `golf/index.html`, `golf/course.js`, `golf/golf.js` — Gabe's Mini Golf.
 - **Adding a game:** make a new folder with its own `index.html` + JS, reference shared images as `../assets/...`, include the "All games" back link, and add a card to the homepage.
 - Each game page loads its JS with a `?v=N` cache-busting query string — **bump this number any time that game's JS changes**. Without it, returning visitors' browsers can keep serving a stale cached copy of the JS against the new HTML, causing mismatched-version bugs (this happened once: an old cached JS referenced a removed leaderboard input field and threw mid-`init()`, leaving the board blank after clicking Start).
 - `assets/`
@@ -85,6 +86,16 @@ The domain `gabepierce.com` is registered with **Squarespace**, not GitHub or a 
 - **Sound:** everything is generated with Web Audio, no audio files, and the tune is original. Starts on the Start Game click (browsers block it earlier), speeds up with levels, pauses when the tab is hidden. Mute is saved in `localStorage` (`spaceMuted`).
 - After game over, Enter restarts but Space deliberately doesn't, so a player still firing doesn't skip the score screen.
 - Everything is drawn in canvas code, no image files. The pilot is a generic smiling astronaut, since there's no photo of Grayson. `paintShip` draws the ship in the game, the shop and the start screen. The homepage card has its own inline SVG copy of the starting ship (yellow, by request), so change that too if the starting ship changes.
+
+## Mini Golf details (`/golf/`)
+
+- Meant to stay very simple: 9 holes, one control (drag back anywhere on the board, let go to putt).
+- `course.js` has the holes (`HOLES`) and ball physics, with no drawing, so it can be run in Node to check that holes are beatable. `golf.js` has input, drawing, sound and scoring. Each has its own `?v=N` to bump.
+- Holes are laid out upright on a 480×720 board. In wide windows the drawing is rotated a quarter turn (tee on the left), so physics and hole layouts never depend on the screen.
+- Hole pieces: `blocks`, `bumpers`, `sand`, `water` (1 extra stroke, ball goes back), `slider` (moving block), `mill` (spinning blades). Leave more than a ball's width (18) between moving pieces and walls so the ball can't get squashed.
+- The ball only drops if it's going slower than 450, so full-power shots skip over the cup.
+- `/golf/?hole=7` starts at that hole for testing; best scores aren't saved in that mode.
+- Best total in `localStorage` (`golfBest`), mute in `golfMuted`, per-device only.
 
 ## Leaderboard — tried and removed, don't re-attempt the same approach
 
