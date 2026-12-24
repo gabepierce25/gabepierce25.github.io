@@ -355,6 +355,32 @@ const PILOTS = (() => {
         g.stroke();
       },
     },
+    frog: {
+      name: "Space Frog",
+      boss: "frog",
+      draw(g) {
+        for (const side of [-1, 1]) dot(g, side * 5.2, -7.6, 4.3, "#1e6b00");
+        dot(g, 0, 0, 9.6, "#1e6b00");
+        dot(g, 0, 0, 9, "#38b000");
+        for (const [x, y, r] of [[-7, -1, 1.1], [7, 0, 1.2], [0, -5.4, 1.2], [-2.4, -2.6, 0.8], [2.8, -2.4, 0.9], [-5.6, 5, 1], [5.4, 5.6, 0.9]]) {
+          dot(g, x, y, r, "#ffd60a");
+        }
+        for (const side of [-1, 1]) {
+          dot(g, side * 5.2, -7.6, 3.7, "#38b000");
+          dot(g, side * 5.2, -7.6, 2.8, "#fff3b0");
+          oval(g, INK, side * 5, -7.3, 1.8, 1.1);
+        }
+        // tongue out
+        g.fillStyle = "#6a040f";
+        g.beginPath();
+        g.arc(0, 1, 5.4, 0, Math.PI);
+        g.closePath();
+        g.fill();
+        line(g, "#c9184a", 3.8, [0, 3.4], [2, 7], [6.6, 9.4]);
+        line(g, "#ff5d8f", 2.6, [0, 3.4], [2, 7], [6.6, 9.4]);
+        dot(g, 7.4, 9.4, 2.4, "#ff5d8f");
+      },
+    },
     panda: {
       name: "Panda",
       cost: 15,

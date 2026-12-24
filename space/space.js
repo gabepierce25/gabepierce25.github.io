@@ -37,8 +37,16 @@ const MAX_FORM = 5; // monsters evolve once per level, up to this form
 const BANNER_SECONDS = 2.2;
 const BACKDROP_SECONDS = 1.5; // fade from one level's background to the next
 const BOSS_EVERY = 3; // a boss guards every third level
-const BOSS_NAMES = { cyclops: "Laser Cyclops", flower: "Space Sunflower" }; // they take turns
-const FLOWER_HEALTH = 1.4; // times as much as a cyclops would have
+const BOSS_NAMES = { cyclops: "Laser Cyclops", flower: "Space Sunflower", frog: "Space Frog" };
+const BOSS_ORDER = ["cyclops", "flower", "frog"]; // they take turns
+const BOSS_TOUGHNESS = { cyclops: 1, flower: 1.4, frog: 1.3 }; // multiplies its health
+const BOSS_BODY = { flower: "#ffc300", frog: "#38b000" }; // the cyclops changes color
+const TONGUE_WIDTH = 30;
+const TONGUE_AIM_SECONDS = 1; // the warning before the tongue comes out
+const TONGUE_LOCK_SECONDS = 0.4; // stops following the ship this long before
+const TONGUE_OUT_SECONDS = 0.24;
+const TONGUE_BACK_SECONDS = 0.4;
+const CHEW_SECONDS = 0.9;
 const GATHER_SECONDS = 1.1; // the flower's petals glow before it sprays
 const BLOOM_SECONDS = 2.4;
 const BOSS_COLORS = ["#7209b7", "#0077b6", "#bc3908", "#343a40"]; // then around again
@@ -477,7 +485,7 @@ function startLevel() {
   sound.setLevel(level, level % BOSS_EVERY === 0);
   if (level % BOSS_EVERY === 0) {
     spawnBoss();
-    bannerText = `${boss.type === "flower" ? "SUPER BOSS" : "BOSS"}: ${BOSS_NAMES[boss.type]}!`;
+    bannerText = `${boss.type === "cyclops" ? "BOSS" : "SUPER BOSS"}: ${BOSS_NAMES[boss.type]}!`;
   } else if (level === firstLevel) {
     bannerTitle = `Galaxy ${galaxyOf(level)}`;
     bannerText = `Level ${levelInGalaxy(level)}`;
@@ -497,18 +505,19 @@ function levelUp() {
 
 // ---------- the bosses ----------
 // A giant cyclops with laser eyes, then a super boss: a space flower in an
-// astronaut helmet that fires the bats' and ghosts' laser balls. Then around again.
+// astronaut helmet that fires the bats' and ghosts' laser balls, then a space
+// frog that fires them too and eats the ship with its tongue. Then around again.
 
 function spawnBoss() {
   const rank = level / BOSS_EVERY; // 1 for the first boss, 2 for the next...
-  const type = rank % 2 ? "cyclops" : "flower";
+  const type = BOSS_ORDER[(rank - 1) % BOSS_ORDER.length];
   const health = Math.round(
-    (BOSS_HEALTH + 15 * (rank - 1) + 10 * owned.ship) * (type === "flower" ? FLOWER_HEALTH : 1)
+    (BOSS_HEALTH + 15 * (rank - 1) + 10 * owned.ship) * BOSS_TOUGHNESS[type]
   );
   boss = {
     type,
     kind: "cyclops",
-    color: type === "flower" ? "#ffc300" : BOSS_COLORS[(rank - 1) % BOSS_COLORS.length],
+    color: BOSS_BODY[type] || BOSS_COLORS[(rank - 1) % BOSS_COLORS.length],
     rank,
     x: W / 2,
     y: -200,
@@ -522,7 +531,7 @@ function spawnBoss() {
     attack: 0,
     beams: 1,
     flash: 0,
-    mode: "rest", // cyclops: rest, charge, beam. flower: rest, gather, bloom.
+    mode: "rest", // cyclops: rest, charge, beam. flower: rest, gather, bloom. frog: see updateFrog.
     timer: 3,
     shotTimer: 2.2,
     aim: Math.PI / 2,
@@ -911,7 +920,7 @@ function updateLaunched(a, dt) {
 
 function updateSpikes(dt) {
   const power = owned.ship;
-  if (power === 0) return;
+  if (power === 0 || inFrog()) return;
   for (const m of [...monsters]) if (canStab(m, dt)) damageMonster(m, power);
   if (boss && canStab(boss, dt)) {
     damageBoss((boss.x + ship.x) / 2, (boss.y + ship.y) / 2, Math.ceil(power / 2));
@@ -1009,6 +1018,164 @@ function updateFlower(b, dt, fury) {
   }
 }
 
+// ---------- the space frog ----------
+// rest: hops around, firing the sunflower's laser balls
+// aim: mouth open, a dotted line shows where the tongue will go
+// lick, back: the tongue shoots out and returns
+// pull, chew, spit: it caught the ship, eats it (one heart) and spits it out
+
+const mouthOf = (b) => ({ x: b.x, y: b.y + b.r * 0.2 });
+const inFrog = () => Boolean(boss) && ["pull", "chew", "spit"].includes(boss.mode);
+
+function tongueTip(b) {
+  const mouth = mouthOf(b);
+  return { x: mouth.x + Math.cos(b.aim) * b.tongue, y: mouth.y + Math.sin(b.aim) * b.tongue };
+}
+
+function aimTongue(b) {
+  const mouth = mouthOf(b);
+  b.aim = Math.atan2(ship.y - mouth.y, ship.x - mouth.x);
+  // reaches a bit past the ship, so backing straight away isn't enough
+  b.reach = Math.hypot(ship.x - mouth.x, ship.y - mouth.y) + 130;
+}
+
+function tongueTouchesShip(b) {
+  const mouth = mouthOf(b);
+  const dx = ship.x - mouth.x;
+  const dy = ship.y - mouth.y;
+  const along = dx * Math.cos(b.aim) + dy * Math.sin(b.aim);
+  const across = Math.abs(dy * Math.cos(b.aim) - dx * Math.sin(b.aim));
+  return along > 0 && along < b.tongue + SHIP_R && across < TONGUE_WIDTH / 2 + SHIP_R * 0.8;
+}
+
+function startAiming(b, seconds) {
+  b.mode = "aim";
+  b.timer = seconds;
+  aimTongue(b);
+  sound.play("ribbit");
+}
+
+function updateFrog(b, dt, fury) {
+  // hopping
+  if (b.hop) {
+    b.hop.time += dt / 0.55;
+    const t = Math.min(1, b.hop.time);
+    b.x = lerp(b.hop.from, b.hop.to, t);
+    b.leap = Math.sin(t * Math.PI) * b.r * 0.25;
+    if (t === 1) b.hop = null;
+  } else {
+    b.leap = 0;
+  }
+
+  if (b.mode === "rest") {
+    b.hopTimer = (b.hopTimer ?? 1.5) - dt;
+    if (b.hopTimer <= 0) {
+      const edge = b.r * 1.1;
+      const to = clamp(b.x + rand(0.5, 1) * Math.min(330, W * 0.45) * (Math.random() < b.x / W ? -1 : 1), edge, W - edge);
+      b.hop = { from: b.x, to, time: 0 };
+      b.hopTimer = 1.5 / fury;
+    }
+    b.shotTimer -= dt;
+    if (b.shotTimer <= 0) {
+      FLOWER_ATTACKS[b.attack % FLOWER_ATTACKS.length](b);
+      b.attack += 1;
+      b.shotTimer = 1.5 / fury;
+    }
+    if (b.timer <= 0 && !b.hop) {
+      b.licks = b.phase; // angrier: more licks in a row
+      startAiming(b, TONGUE_AIM_SECONDS);
+    }
+  } else if (b.mode === "aim") {
+    if (b.timer > TONGUE_LOCK_SECONDS) aimTongue(b);
+    if (b.timer <= 0) {
+      b.mode = "lick";
+      b.timer = TONGUE_OUT_SECONDS;
+      sound.play("lick");
+    }
+  } else if (b.mode === "lick" || b.mode === "back") {
+    const left = Math.max(0, b.timer);
+    b.tongue = b.reach * (b.mode === "lick" ? 1 - left / TONGUE_OUT_SECONDS : left / TONGUE_BACK_SECONDS);
+    if (ship.safe === 0 && tongueTouchesShip(b)) {
+      if (shielded) {
+        // yuck, a shield
+        hitShip();
+        b.mode = "back";
+        b.reach = b.tongue;
+        b.timer = TONGUE_BACK_SECONDS;
+      } else {
+        const mouth = mouthOf(b);
+        aimTongue(b);
+        b.mode = "pull";
+        b.timer = 0.45;
+        b.tongue = Math.hypot(ship.x - mouth.x, ship.y - mouth.y);
+        b.caught = { x: ship.x, y: ship.y };
+        shots = [];
+        sound.play("slurp");
+      }
+    } else if (b.timer <= 0) {
+      if (b.mode === "lick") {
+        b.mode = "back";
+        b.timer = TONGUE_BACK_SECONDS;
+      } else {
+        endLick(b, fury);
+      }
+    }
+  } else {
+    updateEaten(b, fury);
+  }
+}
+
+function endLick(b, fury) {
+  b.tongue = 0;
+  b.licks -= 1;
+  if (b.licks > 0) {
+    startAiming(b, TONGUE_AIM_SECONDS * 0.8);
+    return;
+  }
+  b.mode = "rest";
+  b.timer = 4 / fury;
+  b.shotTimer = 0.8;
+}
+
+function updateEaten(b, fury) {
+  const mouth = mouthOf(b);
+  const left = Math.max(0, b.timer);
+  ship.safe = 1; // nothing else can hurt it in here
+  const carry = (t) => {
+    ship.x = lerp(b.caught.x, mouth.x, t);
+    ship.y = lerp(b.caught.y, mouth.y, t);
+    b.shipScale = 1 - t * 0.75;
+  };
+  if (b.mode === "pull") {
+    carry((1 - left / 0.45) ** 2);
+    b.tongue = Math.hypot(ship.x - mouth.x, ship.y - mouth.y);
+    if (left === 0) {
+      b.mode = "chew";
+      b.timer = CHEW_SECONDS;
+      b.tongue = 0;
+      popUps.push({ text: "GULP!", x: mouth.x, y: mouth.y + b.r + 40, life: 1.2 });
+      sound.play("gulp");
+      shake(0.4);
+      hitShip();
+    }
+  } else if (b.mode === "chew") {
+    if (left === 0) {
+      b.mode = "spit";
+      b.timer = 0.35;
+      popUps.push({ text: "BLEH!", x: mouth.x, y: mouth.y + b.r + 40, life: 1 });
+      burst(mouth.x, mouth.y, "#b5e48c");
+      sound.play("spit");
+    }
+  } else {
+    carry(left / 0.35);
+    if (left === 0) {
+      ship.safe = SAFE_SECONDS;
+      b.licks = 0; // one meal is enough for now
+      endLick(b, fury);
+    }
+  }
+}
+
 function updateBoss(dt) {
   const b = boss;
   b.age += dt;
@@ -1019,6 +1186,10 @@ function updateBoss(dt) {
   b.timer -= dt;
   if (b.type === "flower") {
     updateFlower(b, dt, fury);
+    return;
+  }
+  if (b.type === "frog") {
+    updateFrog(b, dt, fury);
     return;
   }
 
@@ -1320,6 +1491,7 @@ function move(thing, dt) {
 }
 
 function placeShip(x, y) {
+  if (inFrog()) return; // stuck to its tongue
   ship.x = clamp(x, 32, W - 32);
   ship.y = clamp(y, shipTop(), H - 42);
 }
@@ -1356,7 +1528,7 @@ function update(dt) {
   placeShip(ship.x + dx * speed * dt, ship.y + dy * speed * dt);
   ship.safe = Math.max(0, ship.safe - dt);
   reload = Math.max(0, reload - dt);
-  if (reload === 0 && held.has("fire")) fire();
+  if (reload === 0 && held.has("fire") && !inFrog()) fire();
 
   updateTrail(dt);
 
@@ -1436,6 +1608,7 @@ function update(dt) {
   }
 
   if (boss) updateBoss(dt);
+  if (!running) return; // eaten with the last heart
 
   for (const s of shots) {
     if (s.homing > 0) steer(s, dt);
@@ -1543,7 +1716,8 @@ function gameOver() {
   }
   updateScoreboard();
   const seconds = Math.floor(elapsed);
-  overlayMsg.textContent = `You reached ${levelName(level)}, scored ${score}, and survived ${seconds} second${seconds === 1 ? "" : "s"}. You found ${tokensFound} token${tokensFound === 1 ? "" : "s"}.`;
+  const eaten = inFrog() ? "The Space Frog ate you! " : "";
+  overlayMsg.textContent = `${eaten}You reached ${levelName(level)}, scored ${score}, and survived ${seconds} second${seconds === 1 ? "" : "s"}. You found ${tokensFound} token${tokensFound === 1 ? "" : "s"}.`;
   showTokens();
   showContinue();
   overlay.classList.add("show");
@@ -1943,9 +2117,158 @@ function drawFlower(b) {
   ctx.restore();
 }
 
+const FROG_DOTS = [
+  // x, y, size, on the body
+  [-0.72, 0.42, 0.1], [0.74, 0.4, 0.11], [-0.5, 0.72, 0.08], [0.48, 0.74, 0.09], [-0.86, 0.12, 0.07],
+  [0.88, 0.1, 0.06], [-0.2, -0.42, 0.09], [0.14, -0.5, 0.07], [0.3, -0.3, 0.06], [-0.42, -0.22, 0.06],
+  [0, -0.26, 0.05], [-0.68, -0.12, 0.08], [0.66, -0.14, 0.08],
+];
+
+function drawFrog(b) {
+  const r = b.r;
+  const leap = b.leap || 0;
+  const chewing = b.mode === "chew";
+  const open = ["aim", "lick", "back", "pull"].includes(b.mode) ? 1 : b.mode === "spit" ? 0.7 : 0;
+  const [skin, dark, belly] = [
+    ["#38b000", "#1e6b00", "#b5e48c"],
+    ["#2b9348", "#0b5d2a", "#d9ed92"],
+    ["#007f5f", "#004b3a", "#eeef20"],
+  ][b.phase - 1];
+  const oval = (color, x, y, rx, ry, turn = 0) => {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.ellipse(x * r, y * r, rx * r, ry * r, turn, 0, Math.PI * 2);
+    ctx.fill();
+  };
+  ctx.save();
+  ctx.translate(b.x, b.y);
+
+  // a flying lily pad with landing lights
+  ctx.globalAlpha = 0.25;
+  oval("#48cae4", 0, 1.16, 1.15, 0.24);
+  ctx.globalAlpha = 1;
+  oval("#14532d", 0, 1.04, 1.12, 0.22);
+  oval("#40916c", 0, 0.98, 1.12, 0.2);
+  for (let i = 0; i < 7; i++) {
+    const x = (i - 3) * 0.31;
+    const lit = Math.floor(b.age * 6) % 7 === i;
+    dot(x * r, (1.15 - x * x * 0.1) * r, r * 0.045, lit ? "#fff" : "#ffd60a");
+  }
+
+  ctx.translate(0, -leap);
+  // back legs, stretched out in a hop
+  const stretch = leap / (r * 0.25);
+  for (const side of [-1, 1]) {
+    oval(dark, side * 0.78, 0.62 + stretch * 0.18, 0.36, 0.42, side * (0.5 - stretch * 0.4));
+    oval(skin, side * 0.76, 0.58 + stretch * 0.18, 0.31, 0.37, side * (0.5 - stretch * 0.4));
+    for (const toe of [-0.16, 0, 0.16]) oval(dark, side * 0.8 + toe, 0.97 + stretch * 0.2, 0.09, 0.07);
+    dot(side * r * 0.86, (0.52 + stretch * 0.18) * r, r * 0.09, "#ffd60a");
+  }
+
+  // body, with puffed-out cheeks while it chews
+  const munch = chewing ? Math.sin(b.age * 22) * 0.04 : 0;
+  oval(dark, 0, 0.2, 0.97, 0.82);
+  oval(skin, 0, 0.17, 0.93, 0.78);
+  oval(belly, 0, 0.62, 0.55, 0.32);
+  if (chewing) for (const side of [-1, 1]) oval(skin, side * 0.72, 0.28, 0.36 + munch, 0.3 - munch);
+
+  // yellow dots
+  for (const [x, y, size] of FROG_DOTS) {
+    dot(x * r * 0.92, (y + 0.02) * r, size * r * 1.15, "#e0a800");
+    dot(x * r * 0.92, y * r, size * r, "#ffd60a");
+  }
+
+  // big eyes on top, slit like a real frog's, following the ship
+  const look = Math.atan2(ship.y - b.y, ship.x - b.x);
+  for (const side of [-1, 1]) {
+    const x = side * 0.5;
+    const y = -0.58;
+    dot(x * r, y * r, r * 0.31, dark);
+    dot(x * r, y * r, r * 0.28, skin);
+    dot(x * r, y * r, r * 0.21, b.phase === 3 ? "#ff8fa3" : "#fff3b0");
+    oval("#1a1a2e", x + Math.cos(look) * 0.07, y + Math.sin(look) * 0.07, 0.13, 0.075);
+    dot((x + Math.cos(look) * 0.07 - 0.05) * r, (y + Math.sin(look) * 0.07 - 0.03) * r, r * 0.025, "#fff");
+    // lids: shut happily while it eats, stern otherwise
+    if (chewing) {
+      dot(x * r, y * r, r * 0.23, skin);
+      ctx.strokeStyle = dark;
+      ctx.lineWidth = r * 0.05;
+      ctx.beginPath();
+      ctx.arc(x * r, (y + 0.06) * r, r * 0.16, Math.PI * 1.1, Math.PI * 1.9);
+      ctx.stroke();
+      continue;
+    }
+    ctx.fillStyle = dark;
+    ctx.beginPath();
+    ctx.arc(x * r, y * r, r * 0.23, Math.PI + side * -0.3 + 0.15, Math.PI * 2 + side * -0.3 - 0.15);
+    ctx.fill();
+  }
+  for (const side of [-1, 1]) dot(side * r * 0.09, -r * 0.08, r * 0.025, dark);
+
+  // mouth
+  if (open) {
+    oval(dark, 0, 0.24, 0.5, 0.29 * open);
+    oval("#6a040f", 0, 0.25, 0.45, 0.24 * open);
+  } else {
+    ctx.strokeStyle = dark;
+    ctx.lineWidth = r * 0.06;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.62, r * 0.12);
+    ctx.quadraticCurveTo(0, r * (0.46 + munch * 2), r * 0.62, r * 0.12);
+    ctx.stroke();
+  }
+
+  if (b.flash > 0) {
+    ctx.globalAlpha = 0.4;
+    oval("#fff", 0, 0.17, 0.95, 0.82);
+  }
+  ctx.restore();
+  drawTongue(b);
+}
+
+function drawTongue(b) {
+  const mouth = mouthOf(b);
+  if (b.mode === "aim") {
+    // where it's about to go, brighter once it has locked on
+    const locked = b.timer <= TONGUE_LOCK_SECONDS;
+    ctx.save();
+    ctx.strokeStyle = locked ? "#ff4d8d" : "rgba(255, 143, 178, 0.6)";
+    ctx.lineWidth = locked ? 7 : 4;
+    ctx.lineCap = "round";
+    ctx.setLineDash([4, 18]);
+    ctx.lineDashOffset = -b.age * 80;
+    ctx.beginPath();
+    ctx.moveTo(mouth.x, mouth.y);
+    ctx.lineTo(mouth.x + Math.cos(b.aim) * b.reach, mouth.y + Math.sin(b.aim) * b.reach);
+    ctx.stroke();
+    ctx.restore();
+    dot(mouth.x, mouth.y + b.r * 0.08, b.r * 0.16, "#ff5d8f");
+    return;
+  }
+  if (!(b.tongue > 0)) return;
+  const tip = tongueTip(b);
+  ctx.lineCap = "round";
+  for (const [width, color] of [[TONGUE_WIDTH, "#c9184a"], [TONGUE_WIDTH - 8, "#ff5d8f"], [5, "#ffb3c6"]]) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.beginPath();
+    ctx.moveTo(mouth.x, mouth.y);
+    ctx.lineTo(tip.x, tip.y);
+    ctx.stroke();
+  }
+  dot(tip.x, tip.y, TONGUE_WIDTH * 0.85, "#c9184a");
+  dot(tip.x, tip.y, TONGUE_WIDTH * 0.7, "#ff5d8f");
+  dot(tip.x - 6, tip.y - 6, 5, "#ffccd5");
+}
+
 function drawBoss(b) {
   if (b.type === "flower") {
     drawFlower(b);
+    return;
+  }
+  if (b.type === "frog") {
+    drawFrog(b);
     return;
   }
   // drawn as a normal monster, scaled up
@@ -2371,6 +2694,9 @@ function drawShip() {
   if (warp) {
     ctx.rotate(warp.spin);
     ctx.scale(warp.scale, warp.scale);
+  } else if (inFrog()) {
+    ctx.globalAlpha = 1;
+    ctx.scale(boss.shipScale, boss.shipScale);
   }
   paintShip(ctx, owned.ship, owned.guns, elapsed, ready);
   ctx.restore();
@@ -2422,8 +2748,8 @@ function draw() {
   for (const c of coins) drawCoin(c.x, c.y, c.r, 0.5 + 0.5 * Math.abs(Math.cos(elapsed * 4 + c.x)));
   lasers.forEach(drawLaser);
   shots.forEach(drawShot);
-  if (lives > 0) {
-    paintTrail(ctx, TRAILS[trails.using], trailPoints, trailBits, elapsed);
+  if (lives > 0 && !(boss && boss.mode === "chew")) {
+    if (!inFrog()) paintTrail(ctx, TRAILS[trails.using], trailPoints, trailBits, elapsed);
     drawShip();
     if (shielded && !warp) drawBubble();
   }

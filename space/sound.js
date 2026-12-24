@@ -113,6 +113,22 @@ const sound = (() => {
       hiss("lowpass", 900, t, 0.45, 0.4);
       tone("sawtooth", 150, 55, t, 0.4, 0.2);
     },
+    ribbit: (t) => {
+      for (const wait of [0, 0.16]) tone("sawtooth", 130, 260, t + wait, 0.13, 0.28);
+    },
+    lick: (t) => tone("triangle", 260, 1100, t, 0.22, 0.35),
+    slurp: (t) => {
+      tone("triangle", 1000, 180, t, 0.45, 0.35);
+      hiss("bandpass", 1400, t, 0.4, 0.25);
+    },
+    gulp: (t) => {
+      tone("sine", 420, 90, t, 0.22, 0.5);
+      tone("sine", 200, 70, t + 0.2, 0.25, 0.45);
+    },
+    spit: (t) => {
+      hiss("bandpass", 900, t, 0.3, 0.5);
+      tone("sawtooth", 110, 320, t, 0.25, 0.25);
+    },
     alarm: (t) => {
       for (let i = 0; i < 3; i++) tone("sawtooth", 420, 840, t + i * 0.42, 0.38, 0.2);
     },
