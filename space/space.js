@@ -2124,6 +2124,19 @@ const NAME_LENGTH = 14;
 const cleanName = (name) => name.replace(/\s+/g, " ").trim().slice(0, NAME_LENGTH);
 let username = cleanName(localStorage.getItem("spaceName") || "");
 
+// free pilots for certain usernames (lowercase). Once given, they're kept.
+const GIFTS = { grayson: "cat" };
+function giveGift() {
+  const name = username.toLowerCase();
+  const id = Object.hasOwn(GIFTS, name) ? GIFTS[name] : null;
+  if (!id || hasPilot(id)) return;
+  boughtPilots.push(id);
+  localStorage.setItem("spacePilots", JSON.stringify(boughtPilots));
+  document.getElementById("gift").textContent = `🎁 A gift for ${username}: the ${PILOTS[id].name} pilot!`;
+  sound.play("buy");
+  if (!inventory.hidden) showInventory();
+}
+
 function showName() {
   document.getElementById("welcome").textContent = username ? `Welcome, ${username}!` : "";
   document.getElementById("inventory-title").textContent = username ? `${username}'s Inventory` : "Your Inventory";
@@ -2296,11 +2309,13 @@ for (const button of document.querySelectorAll(".open-inventory")) {
     showInventory();
   });
 }
+giveGift();
 nameInput.maxLength = NAME_LENGTH;
 nameInput.addEventListener("input", () => {
   username = cleanName(nameInput.value);
   localStorage.setItem("spaceName", username);
   showName();
+  giveGift();
 });
 document.getElementById("name-form").addEventListener("submit", (e) => {
   e.preventDefault();

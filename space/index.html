@@ -152,6 +152,15 @@
         display: block;
       }
 
+      #gift {
+        color: #ffd60a;
+        font-weight: 700;
+      }
+
+      #gift:empty {
+        display: none;
+      }
+
       #welcome {
         color: #ffd60a;
         font-weight: 700;
@@ -649,6 +658,7 @@
             <label for="name-input">Username:</label>
             <input id="name-input" type="text" autocomplete="off" spellcheck="false" placeholder="Type a name">
           </form>
+          <p id="gift" role="status"></p>
           <p><span class="coin"></span> <b class="token-count">0</b> tokens</p>
           <div id="inventory-stats"></div>
           <h3>Pilots</h3>
@@ -664,6 +674,6 @@
     <script src="backgrounds.js?v=3"></script>
     <script src="skins.js?v=8"></script>
     <script src="pilots.js?v=3"></script>
-    <script src="space.js?v=24"></script>
+    <script src="space.js?v=25"></script>
   </body>
 </html>
