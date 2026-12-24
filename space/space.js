@@ -2222,21 +2222,45 @@ const NAME_LENGTH = 14;
 const cleanName = (name) => name.replace(/\s+/g, " ").trim().slice(0, NAME_LENGTH);
 let username = cleanName(localStorage.getItem("spaceName") || "");
 
-// free pilots for certain usernames (lowercase). Once given, they're kept.
-const GIFTS = { grayson: "cat" };
-function giveGift() {
+// Presents for certain usernames (lowercase). Each is given once per device and
+// kept; to give another, add an entry with a new id.
+const GIFTS = {
+  grayson: [
+    { id: "cat", pilot: "cat" },
+    { id: "tokens-100", tokens: 100 },
+  ],
+};
+function giveGifts() {
   const name = username.toLowerCase();
-  const id = Object.hasOwn(GIFTS, name) ? GIFTS[name] : null;
-  // the message shows once per gift, on the start screen and in the inventory
-  if (!id || localStorage.getItem("spaceGiftSeen") === id) return;
-  if (!hasPilot(id)) {
-    boughtPilots.push(id);
-    localStorage.setItem("spacePilots", JSON.stringify(boughtPilots));
+  if (!Object.hasOwn(GIFTS, name)) return;
+  let given = [];
+  try {
+    given = JSON.parse(localStorage.getItem("spaceGifts")) || [];
+  } catch {
+    // unreadable save: treat as nothing given yet
   }
-  localStorage.setItem("spaceGiftSeen", id);
+  // the first gift was recorded under an older name
+  if (localStorage.getItem("spaceGiftSeen") === "cat") given.push("cat");
+
+  const presents = GIFTS[name].filter((gift) => !given.includes(gift.id));
+  if (!presents.length) return;
+  const names = presents.map((gift) => {
+    if (gift.tokens) {
+      tokens += gift.tokens;
+      saveTokens();
+      return `${gift.tokens} tokens`;
+    }
+    if (!hasPilot(gift.pilot)) {
+      boughtPilots.push(gift.pilot);
+      localStorage.setItem("spacePilots", JSON.stringify(boughtPilots));
+    }
+    return `the ${PILOTS[gift.pilot].name} pilot`;
+  });
+  localStorage.setItem("spaceGifts", JSON.stringify([...given, ...presents.map((gift) => gift.id)]));
   for (const note of document.querySelectorAll(".gift")) {
-    note.textContent = `🎁 A gift from Claude for ${username}: the ${PILOTS[id].name} pilot!`;
+    note.textContent = `🎁 A gift from Claude for ${username}: ${names.join(" and ")}!`;
   }
+  showTokens();
   sound.play("buy");
   if (!inventory.hidden) showInventory();
 }
@@ -2414,13 +2438,13 @@ for (const button of document.querySelectorAll(".open-inventory")) {
     showInventory();
   });
 }
-giveGift();
+giveGifts();
 nameInput.maxLength = NAME_LENGTH;
 nameInput.addEventListener("input", () => {
   username = cleanName(nameInput.value);
   localStorage.setItem("spaceName", username);
   showName();
-  giveGift();
+  giveGifts();
 });
 document.getElementById("name-form").addEventListener("submit", (e) => {
   e.preventDefault();
