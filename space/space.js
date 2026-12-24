@@ -52,6 +52,7 @@ const muteBtn = document.getElementById("mute-btn");
 const fireBtn = document.getElementById("fire-btn");
 const shop = document.getElementById("shop");
 const shopRows = document.getElementById("shop-rows");
+const startShip = document.getElementById("start-ship");
 const restartBtn = document.getElementById("restart-btn");
 const startOverlay = document.getElementById("start-overlay");
 const startBtn = document.getElementById("start-btn");
@@ -141,14 +142,21 @@ const UPGRADES = {
   },
   ship: {
     name: "Spaceship",
-    next: Array(3).fill("+1 heart, and fly 10% faster"),
+    next: ["Blue ship", "Red ship", "Giant green ship"].map((n) => `${n}: +1 heart, 10% faster`),
   },
   guns: {
     name: "Guns",
     next: ["Double lasers", "Triple lasers", "Power lasers: double damage"],
   },
 };
-const WING_COLORS = ["#e63946", "#f77f00", "#9d4edd", "#f8f9fa"];
+// one look per spaceship upgrade. Only the drawing gets bigger: the part of the
+// ship that can be hit stays the same size, so upgrading is never a downside.
+const SHIPS = [
+  { body: "#ffd60a", wings: "#e63946", size: 1 },
+  { body: "#3a86ff", wings: "#ffd60a", size: 1.08, fins: true },
+  { body: "#e63946", wings: "#f8f9fa", size: 1.18, fins: true, stripe: "#f8f9fa" },
+  { body: "#2dc653", wings: "#ffb703", size: 1.4, fins: true, stripe: "#ffb703", engines: true },
+];
 
 let tokens = Math.max(0, Math.floor(Number(localStorage.getItem("spaceTokens")) || 0));
 const owned = { ammo: 0, ship: 0, guns: 0 };
@@ -1131,79 +1139,100 @@ function drawLevel() {
   ctx.globalAlpha = 1;
 }
 
+// draws a ship at 0, 0 on any canvas
+function paintShip(g, version, guns, time) {
+  const { body, wings, size, fins, stripe, engines } = SHIPS[version];
+  const poly = (color, ...points) => {
+    g.fillStyle = color;
+    g.beginPath();
+    for (const [x, y] of points) g.lineTo(x, y);
+    g.closePath();
+    g.fill();
+  };
+  const disc = (x, y, r, color) => {
+    g.fillStyle = color;
+    g.beginPath();
+    g.arc(x, y, r, 0, Math.PI * 2);
+    g.fill();
+  };
+  g.save();
+  g.scale(size, size);
+
+  // flames
+  const flame = 14 + Math.sin(time * 40) * 5;
+  poly("#ff7b00", [-9, 28], [0, 30 + flame], [9, 28]);
+  if (engines) {
+    for (const side of [-1, 1]) {
+      poly("#ff7b00", [side * 19, 27], [side * 23, 28 + flame * 0.8], [side * 27, 27]);
+    }
+  }
+
+  for (const side of [-1, 1]) {
+    poly(wings, [side * 16, 2], [side * 32, 28], [side * 12, 24]);
+    // small upper fins
+    if (fins) poly(wings, [side * 12, -20], [side * 27, -4], [side * 14, -4]);
+    if (engines) {
+      g.fillStyle = "#6c757d";
+      g.fillRect(side * 23 - 5, 10, 10, 18);
+    }
+    // extra gun barrels
+    if (guns > 0) {
+      g.fillStyle = guns === 3 ? "#ff4d6d" : "#adb5bd";
+      g.fillRect(side * 22 - 3, -10, 6, 28);
+    }
+  }
+
+  g.fillStyle = body;
+  g.beginPath();
+  g.moveTo(0, -42);
+  g.quadraticCurveTo(24, -16, 19, 18);
+  g.lineTo(12, 30);
+  g.lineTo(-12, 30);
+  g.lineTo(-19, 18);
+  g.quadraticCurveTo(-24, -16, 0, -42);
+  g.fill();
+  if (stripe) {
+    // nose cone and a band along the bottom
+    poly(stripe, [0, -42], [9, -28], [-9, -28]);
+    poly(stripe, [-18, 20], [18, 20], [15, 25], [-15, 25]);
+  }
+
+  // astronaut in the window
+  disc(0, 0, 18.5, "#e85d04");
+  disc(0, 0, 15.5, "#fff3b0");
+  disc(0, 0, 13, "#fff");
+  disc(0, 0, 9.5, "#ffd166");
+  disc(-3.5, -2, 1.6, "#1a1a2e");
+  disc(3.5, -2, 1.6, "#1a1a2e");
+  g.strokeStyle = "#1a1a2e";
+  g.lineWidth = 1.6;
+  g.lineCap = "round";
+  g.beginPath();
+  g.arc(0, 0, 5, Math.PI * 0.15, Math.PI * 0.85);
+  g.stroke();
+  g.restore();
+}
+
 function drawShip() {
   ctx.save();
   ctx.translate(ship.x, ship.y);
   // see-through pulse while it can't be hit
   if (ship.safe > 0) ctx.globalAlpha = 0.55 + 0.3 * Math.sin(ship.safe * 14);
-
-  // flame
-  const flame = 14 + Math.sin(elapsed * 40) * 5;
-  ctx.fillStyle = "#ff7b00";
-  ctx.beginPath();
-  ctx.moveTo(-9, 28);
-  ctx.lineTo(0, 30 + flame);
-  ctx.lineTo(9, 28);
-  ctx.fill();
-
-  // wings
-  ctx.fillStyle = WING_COLORS[owned.ship];
-  ctx.beginPath();
-  ctx.moveTo(-16, 2);
-  ctx.lineTo(-32, 28);
-  ctx.lineTo(-12, 24);
-  ctx.moveTo(16, 2);
-  ctx.lineTo(32, 28);
-  ctx.lineTo(12, 24);
-  ctx.fill();
-
-  // extra gun barrels
-  if (owned.guns > 0) {
-    ctx.fillStyle = owned.guns === 3 ? "#ff4d6d" : "#adb5bd";
-    ctx.fillRect(-25, -10, 6, 28);
-    ctx.fillRect(19, -10, 6, 28);
-  }
-
-  // body
-  ctx.fillStyle = "#ffd60a";
-  ctx.beginPath();
-  ctx.moveTo(0, -42);
-  ctx.quadraticCurveTo(24, -16, 19, 18);
-  ctx.lineTo(12, 30);
-  ctx.lineTo(-12, 30);
-  ctx.lineTo(-19, 18);
-  ctx.quadraticCurveTo(-24, -16, 0, -42);
-  ctx.fill();
-
-  // astronaut in the window
-  ctx.fillStyle = "#fff3b0";
-  ctx.strokeStyle = "#e85d04";
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.arc(0, 0, 17, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-  ctx.fillStyle = "#fff";
-  ctx.beginPath();
-  ctx.arc(0, 0, 13, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = "#ffd166";
-  ctx.beginPath();
-  ctx.arc(0, 0, 9.5, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = "#1a1a2e";
-  for (const x of [-3.5, 3.5]) {
-    ctx.beginPath();
-    ctx.arc(x, -2, 1.6, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.strokeStyle = "#1a1a2e";
-  ctx.lineWidth = 1.6;
-  ctx.lineCap = "round";
-  ctx.beginPath();
-  ctx.arc(0, 0, 5, Math.PI * 0.15, Math.PI * 0.85);
-  ctx.stroke();
+  paintShip(ctx, owned.ship, owned.guns, elapsed);
   ctx.restore();
+}
+
+// a small canvas with a picture of a ship, `height` css pixels tall
+function shipPicture(version, guns, height) {
+  const picture = document.createElement("canvas");
+  picture.width = 240;
+  picture.height = 300;
+  picture.style.height = `${height}px`;
+  const g = picture.getContext("2d");
+  g.translate(120, 138);
+  g.scale(2.2, 2.2);
+  paintShip(g, version, guns, 0);
+  return picture;
 }
 
 function draw() {
@@ -1242,6 +1271,8 @@ function draw() {
 
 function showTokens() {
   for (const el of document.querySelectorAll(".token-count")) el.textContent = tokens;
+  // the start screen shows the ship you own
+  startShip.replaceChildren(shipPicture(owned.ship, owned.guns, Math.min(170, innerHeight * 0.26)));
 }
 
 function showShop() {
@@ -1277,7 +1308,14 @@ function showShop() {
         buy.disabled = tokens < cost;
         buy.addEventListener("click", () => buyUpgrade(id));
       }
-      row.append(text, buy);
+      if (id === "ship") {
+        // the ship you'd get next
+        const picture = shipPicture(Math.min(have + 1, SHIPS.length - 1), owned.guns, 58);
+        picture.className = "shop-ship";
+        row.append(text, picture, buy);
+      } else {
+        row.append(text, buy);
+      }
       return row;
     })
   );
