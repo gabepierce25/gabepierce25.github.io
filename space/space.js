@@ -18,6 +18,9 @@ const START_LIVES = 3;
 const SAFE_SECONDS = 2; // can't be hit again right after a hit
 const LEVEL_SECONDS = 20;
 const HARDEST_LEVEL = 6; // speeds and spawn rates reach full difficulty here
+// Hand tuning for single levels, on top of the steady climb. Below 1 is easier,
+// above 1 is harder; levels not listed are 1.
+const LEVEL_TUNING = { 1: 0.75, 2: 0.75, 3: 0.8, 4: 1.12, 5: 1.05 };
 const MAX_FORM = 5; // monsters evolve once per level, up to this form
 const BANNER_SECONDS = 2.2;
 const BOSS_EVERY = 5; // a boss guards every fifth level
@@ -194,9 +197,16 @@ function difficulty() {
   return Math.min(1, (level - 1) / (HARDEST_LEVEL - 1));
 }
 
-// past the hardest level, shots and asteroids still speed up a little each level
-function overtime() {
-  return Math.min(1.5, 1 + 0.05 * Math.max(0, level - HARDEST_LEVEL));
+// how often things spawn and shoot
+function tuning() {
+  return LEVEL_TUNING[level] || 1;
+}
+
+// how fast shots and asteroids fly: about half as sensitive to the tuning, and
+// past the hardest level it still goes up a little each level
+function speedScale() {
+  const overtime = Math.min(1.5, 1 + 0.05 * Math.max(0, level - HARDEST_LEVEL));
+  return overtime * (1 + (tuning() - 1) * 0.5);
 }
 
 function monsterForm() {
@@ -235,7 +245,7 @@ function levelUp() {
 
 function spawnBoss() {
   const rank = level / BOSS_EVERY; // 1 for the first boss, 2 for the next...
-  const health = 20 + 10 * (rank - 1);
+  const health = Math.max(22, 20 + 10 * (rank - 1));
   boss = {
     kind: "cyclops",
     color: BOSS_COLORS[(rank - 1) % BOSS_COLORS.length],
@@ -302,7 +312,7 @@ function updateBoss(dt) {
     if (b.shotTimer <= 0) {
       fan(b, Math.min(7, 2 + b.rank), 0.28, "#ff4d6d");
       sound.play("cyclops");
-      b.shotTimer = 1.3;
+      b.shotTimer = 1.3 / tuning();
     }
     if (b.timer <= 0) {
       b.mode = "charge";
@@ -322,7 +332,7 @@ function updateBoss(dt) {
     turnAim(b, Math.min(0.35, 0.08 + b.rank * 0.05) * dt);
     if (b.timer <= 0) {
       b.mode = "rest";
-      b.timer = Math.max(1.8, 3.4 - b.rank * 0.3);
+      b.timer = Math.max(1.8, 3.4 - b.rank * 0.3) / tuning();
       b.shotTimer = 0.7;
     }
   }
@@ -373,7 +383,7 @@ function spawnAsteroid() {
   const r = rand(16, 44);
   // some are aimed at the ship, so sitting still in a corner doesn't work
   const x = Math.random() < 0.3 ? ship.x : rand(0, W);
-  const vy = rand(150, 240) * lerp(1, 1.6, difficulty()) * overtime();
+  const vy = rand(150, 240) * lerp(1, 1.6, difficulty()) * speedScale();
   addAsteroid(x, -r * 1.2, r, rand(-40, 40), vy);
 }
 
@@ -443,8 +453,8 @@ function spawnMonster() {
   });
 }
 
-function addShot(m, angle, speedScale, color, extra) {
-  const speed = lerp(220, 320, difficulty()) * overtime() * speedScale;
+function addShot(m, angle, kindSpeed, color, extra) {
+  const speed = lerp(220, 320, difficulty()) * speedScale() * kindSpeed;
   shots.push({
     x: m.x,
     y: m.y + 12,
@@ -532,13 +542,13 @@ function update(dt) {
   asteroidTimer -= dt;
   if (asteroidTimer <= 0) {
     spawnAsteroid();
-    asteroidTimer = lerp(0.9, 0.45, hard) * rand(0.7, 1.3) * (800 / W) ** 0.8 * (boss ? 2 : 1);
+    asteroidTimer = lerp(0.9, 0.45, hard) * rand(0.7, 1.3) * (800 / W) ** 0.8 * (boss ? 2 : 1) / tuning();
   }
   if (!boss) monsterTimer -= dt;
   if (monsterTimer <= 0) {
     const maxMonsters = Math.min(W < 600 ? 2 : W < 1100 ? 3 : 4, 1 + Math.floor(level / 2));
     if (monsters.length < maxMonsters) spawnMonster();
-    monsterTimer = lerp(4, 2.5, hard);
+    monsterTimer = lerp(4, 2.5, hard) / tuning();
   }
 
   if (ammo <= LOW_AMMO && crates.length === 0) {
@@ -570,7 +580,7 @@ function update(dt) {
     if (m.reload <= 0) {
       MONSTERS[m.kind].shoot(m, form);
       sound.play(m.kind);
-      m.reload = lerp(1.9, 1.3, hard) * MONSTERS[m.kind].reload * rand(0.85, 1.2);
+      m.reload = lerp(1.9, 1.3, hard) * MONSTERS[m.kind].reload * rand(0.85, 1.2) / tuning();
     }
   }
 
