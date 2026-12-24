@@ -4,6 +4,7 @@ const sound = (() => {
   let audio, master, musicBus, noise;
   let muted = localStorage.getItem("spaceMuted") === "1";
   let timer, step, nextTime, bpm;
+  let bossFight = false;
 
   // the music: four bars of 16 steps. Numbers are MIDI notes, 0 is a rest.
   const BASS = [45, 41, 48, 43];
@@ -18,6 +19,20 @@ const sound = (() => {
     [72, 0, 0, 69, 0, 0, 65, 0, 69, 0, 72, 0, 77, 0, 76, 0],
     [76, 0, 0, 79, 0, 0, 76, 0, 72, 0, 74, 0, 76, 0, 0, 0],
     [74, 0, 71, 0, 67, 0, 71, 0, 74, 0, 0, 76, 74, 0, 71, 0],
+  ];
+  // boss fights swap in a low, pounding tune
+  const BOSS_BASS = [40, 40, 43, 41];
+  const BOSS_CHORDS = [
+    [52, 55, 58],
+    [52, 55, 58],
+    [55, 58, 62],
+    [53, 57, 60],
+  ];
+  const BOSS_MELODY = [
+    [64, 0, 65, 0, 64, 0, 0, 0, 70, 0, 0, 0, 67, 0, 0, 0],
+    [64, 0, 65, 0, 64, 0, 0, 0, 71, 0, 70, 0, 67, 0, 65, 0],
+    [67, 0, 70, 0, 67, 0, 0, 0, 74, 0, 0, 0, 70, 0, 0, 0],
+    [65, 0, 69, 0, 72, 0, 0, 0, 71, 0, 0, 0, 65, 0, 0, 0],
   ];
   const hz = (midi) => 440 * 2 ** ((midi - 69) / 12);
 
@@ -77,6 +92,12 @@ const sound = (() => {
       hiss("lowpass", 900, t, 0.45, 0.4);
       tone("sawtooth", 150, 55, t, 0.4, 0.2);
     },
+    charge: (t) => tone("sawtooth", 90, 900, t, 1.15, 0.16),
+    beam: (t) => {
+      tone("sawtooth", 190, 150, t, 1.1, 0.35);
+      tone("square", 97, 80, t, 1.1, 0.25);
+      hiss("bandpass", 2600, t, 0.9, 0.25);
+    },
     laser: (t) => tone("square", 1300, 320, t, 0.1, 0.08),
     empty: (t) => tone("square", 130, 110, t, 0.05, 0.1),
     crack: (t) => hiss("bandpass", 1100, t, 0.18, 0.5),
@@ -110,14 +131,14 @@ const sound = (() => {
     const bar = Math.floor(i / 16) % 4;
     const beat = i % 16;
     const length = 60 / bpm / 4;
-    if (beat % 4 === 0 || beat % 8 === 3) {
-      const n = hz(BASS[bar]);
+    if (bossFight ? beat % 2 === 0 : beat % 4 === 0 || beat % 8 === 3) {
+      const n = hz((bossFight ? BOSS_BASS : BASS)[bar]);
       tone("triangle", n, n, t, length * 2.2, 0.6, musicBus);
     }
-    const chordNote = hz(CHORDS[bar][i % 3]);
+    const chordNote = hz((bossFight ? BOSS_CHORDS : CHORDS)[bar][i % 3]);
     if (beat % 2 === 0) tone("square", chordNote, chordNote, t, length * 1.2, 0.07, musicBus);
     // the tune sits out every third time around so it doesn't wear thin
-    const note = MELODY[bar][beat];
+    const note = (bossFight ? BOSS_MELODY : MELODY)[bar][beat];
     if (note && Math.floor(i / 64) % 3 !== 2) {
       tone("square", hz(note), hz(note), t, length * 2.4, 0.14, musicBus);
     }
@@ -165,8 +186,9 @@ const sound = (() => {
     stopMusic() {
       clearInterval(timer);
     },
-    // the music speeds up with the levels
-    setLevel(level) {
+    // the music speeds up with the levels, and changes for a boss
+    setLevel(level, isBoss) {
+      bossFight = isBoss;
       bpm = Math.min(160, 112 + level * 6);
     },
     play(name) {

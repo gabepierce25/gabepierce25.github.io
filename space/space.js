@@ -20,6 +20,15 @@ const LEVEL_SECONDS = 20;
 const HARDEST_LEVEL = 6; // speeds and spawn rates reach full difficulty here
 const MAX_FORM = 5; // monsters evolve once per level, up to this form
 const BANNER_SECONDS = 2.2;
+const BOSS_EVERY = 5; // a boss guards every fifth level
+const BOSS_COLORS = ["#7209b7", "#0077b6", "#bc3908", "#343a40"]; // then around again
+const CHARGE_SECONDS = 1.2; // warning before the eye lasers fire
+const BEAM_SECONDS = 1.1;
+const BEAM_WIDTH = 26;
+
+// for testing: /space/?level=5 starts at that level (and doesn't save a best score)
+const testLevel = Number(new URLSearchParams(location.search).get("level")) || 0;
+const START_LEVEL = testLevel ? Math.min(50, Math.max(1, Math.floor(testLevel))) : 1;
 const SHOT_R = 7;
 const START_AMMO = 20;
 const MAX_AMMO = 30;
@@ -118,7 +127,7 @@ const MONSTERS = {
 const held = new Set();
 let ship, asteroids, monsters, shots, lasers, crates, sparks;
 let score, lives, elapsed, asteroidTimer, monsterTimer, lastFrame;
-let level, bannerTime, newKinds, ammo, reload, crateTimer;
+let level, levelTime, bannerTime, bannerText, newKinds, ammo, reload, crateTimer, boss;
 let best = Number(localStorage.getItem("spaceBest") || 0);
 let running = false;
 
@@ -156,13 +165,14 @@ function init() {
   elapsed = 0;
   asteroidTimer = 0.6;
   monsterTimer = 4;
-  level = 1;
-  bannerTime = BANNER_SECONDS;
-  newKinds = kindsFirstSeenAt(1);
+  level = START_LEVEL - 1;
+  newKinds = [];
+  boss = null;
   updateScoreboard();
   overlay.classList.remove("show");
   running = true;
   sound.startMusic();
+  startLevel();
   lastFrame = null;
   requestAnimationFrame(frame);
 }
@@ -197,15 +207,148 @@ function kindsFirstSeenAt(n) {
   return Object.keys(MONSTERS).filter((k) => MONSTERS[k].level === n);
 }
 
-function levelUp() {
+function startLevel() {
   level += 1;
+  levelTime = 0;
   bannerTime = BANNER_SECONDS;
-  sound.play("levelUp");
-  sound.setLevel(level);
   newKinds.push(...kindsFirstSeenAt(level));
+  sound.setLevel(level, level % BOSS_EVERY === 0);
+  if (level % BOSS_EVERY === 0) {
+    bannerText = "BOSS: Laser Cyclops!";
+    spawnBoss();
+  } else if (level === 1) {
+    bannerText = "";
+  } else {
+    bannerText = level <= MAX_FORM ? "The monsters evolved!" : "Everything is faster!";
+  }
+}
+
+function levelUp() {
+  sound.play("levelUp");
+  startLevel();
   monsterTimer = Math.min(monsterTimer, 1);
   // monsters already on screen evolve on the spot
   if (level <= MAX_FORM) for (const m of monsters) burst(m.x, m.y, "#fff");
+}
+
+// ---------- the boss: a giant cyclops with laser eyes ----------
+
+function spawnBoss() {
+  const rank = level / BOSS_EVERY; // 1 for the first boss, 2 for the next...
+  const health = 20 + 10 * (rank - 1);
+  boss = {
+    kind: "cyclops",
+    color: BOSS_COLORS[(rank - 1) % BOSS_COLORS.length],
+    rank,
+    x: W / 2,
+    y: -200,
+    r: Math.min(85, W * 0.17),
+    age: 0,
+    sway: 0,
+    health,
+    maxHealth: health,
+    flash: 0,
+    mode: "rest", // rest, then charge, then beam, and around again
+    timer: 3,
+    shotTimer: 2.2,
+    aim: Math.PI / 2,
+    // so it can be drawn like the other monsters
+    reload: 1,
+    stay: Infinity,
+    damage: 0,
+  };
+  // everyone else clears off
+  for (const m of monsters) m.stay = 0;
+}
+
+const eyeOf = (b) => ({ x: b.x, y: b.y - b.r * 0.2 });
+
+// one beam for the first boss, then two, then three
+function beamAngles(b) {
+  const count = Math.min(3, b.rank);
+  return Array.from({ length: count }, (_, i) => b.aim + (i - (count - 1) / 2) * 0.5);
+}
+
+function beamHitsShip(b) {
+  const eye = eyeOf(b);
+  const dx = ship.x - eye.x;
+  const dy = ship.y - eye.y;
+  return beamAngles(b).some((angle) => {
+    const along = dx * Math.cos(angle) + dy * Math.sin(angle);
+    const across = Math.abs(dy * Math.cos(angle) - dx * Math.sin(angle));
+    return along > 0 && across < BEAM_WIDTH / 2 + SHIP_R * 0.8;
+  });
+}
+
+function turnAim(b, maxTurn) {
+  const eye = eyeOf(b);
+  const want = Math.atan2(ship.y - eye.y, ship.x - eye.x);
+  b.aim += clamp(want - b.aim, -maxTurn, maxTurn);
+}
+
+function updateBoss(dt) {
+  const b = boss;
+  b.age += dt;
+  b.flash = Math.max(0, b.flash - dt);
+  b.y += (b.r + 65 - b.y) * Math.min(1, dt * 2);
+  b.timer -= dt;
+
+  if (b.mode === "rest") {
+    // drifts side to side, and stands still to use its lasers
+    b.sway += dt * 0.7;
+    b.x = W / 2 + Math.sin(b.sway) * (W / 2 - b.r - 15);
+    b.shotTimer -= dt;
+    b.reload = b.shotTimer;
+    if (b.shotTimer <= 0) {
+      fan(b, Math.min(7, 2 + b.rank), 0.28, "#ff4d6d");
+      sound.play("cyclops");
+      b.shotTimer = 1.3;
+    }
+    if (b.timer <= 0) {
+      b.mode = "charge";
+      b.timer = CHARGE_SECONDS;
+      turnAim(b, Math.PI);
+      sound.play("charge");
+    }
+  } else if (b.mode === "charge") {
+    // follows the ship, then locks on for the last moment so it can be dodged
+    if (b.timer > 0.45) turnAim(b, 2 * dt);
+    if (b.timer <= 0) {
+      b.mode = "beam";
+      b.timer = BEAM_SECONDS;
+      sound.play("beam");
+    }
+  } else {
+    turnAim(b, Math.min(0.35, 0.08 + b.rank * 0.05) * dt);
+    if (b.timer <= 0) {
+      b.mode = "rest";
+      b.timer = Math.max(1.8, 3.4 - b.rank * 0.3);
+      b.shotTimer = 0.7;
+    }
+  }
+}
+
+function damageBoss(x, y) {
+  boss.health -= 1;
+  boss.flash = 0.08;
+  burst(x, y, "#fff");
+  sound.play("crack");
+  if (boss.health > 0) return;
+  for (let i = 0; i < 7; i++) {
+    burst(
+      boss.x + rand(-1, 1) * boss.r,
+      boss.y + rand(-1, 1) * boss.r,
+      i % 2 ? "#ffd60a" : boss.color
+    );
+  }
+  addCrate(boss.x, boss.y);
+  boss = null;
+  shots = [];
+  lives = Math.min(START_LIVES, lives + 1); // one heart back for winning
+  sound.play("boom");
+  addScore(100);
+  levelUp();
+  bannerText = "Boss defeated!";
 }
 
 function addAsteroid(x, y, r, vx, vy) {
@@ -367,7 +510,9 @@ function placeShip(x, y) {
 function update(dt) {
   elapsed += dt;
   bannerTime = Math.max(0, bannerTime - dt);
-  if (elapsed >= level * LEVEL_SECONDS) levelUp();
+  // a boss level lasts until the boss is beaten
+  if (!boss) levelTime += dt;
+  if (levelTime >= LEVEL_SECONDS) levelUp();
   const hard = difficulty();
   const form = monsterForm();
 
@@ -387,9 +532,9 @@ function update(dt) {
   asteroidTimer -= dt;
   if (asteroidTimer <= 0) {
     spawnAsteroid();
-    asteroidTimer = lerp(0.9, 0.45, hard) * rand(0.7, 1.3) * (800 / W) ** 0.8;
+    asteroidTimer = lerp(0.9, 0.45, hard) * rand(0.7, 1.3) * (800 / W) ** 0.8 * (boss ? 2 : 1);
   }
-  monsterTimer -= dt;
+  if (!boss) monsterTimer -= dt;
   if (monsterTimer <= 0) {
     const maxMonsters = Math.min(W < 600 ? 2 : W < 1100 ? 3 : 4, 1 + Math.floor(level / 2));
     if (monsters.length < maxMonsters) spawnMonster();
@@ -429,6 +574,8 @@ function update(dt) {
     }
   }
 
+  if (boss) updateBoss(dt);
+
   for (const s of shots) {
     if (s.homing > 0) steer(s, dt);
     move(s, dt);
@@ -443,10 +590,12 @@ function update(dt) {
   for (const laser of lasers) {
     move(laser, dt);
     const m = monsters.find((t) => touching(t, laser));
-    const a = !m && asteroids.find((t) => touching(t, laser));
+    const hitBoss = !m && boss && touching(boss, laser);
+    const a = !m && !hitBoss && asteroids.find((t) => touching(t, laser));
     if (m) damageMonster(m);
     if (a) breakAsteroid(a);
-    laser.used = Boolean(m || a);
+    if (hitBoss) damageBoss(laser.x, laser.y);
+    laser.used = Boolean(m || hitBoss || a);
   }
   lasers = lasers.filter((l) => !l.used && l.y > -20);
 
@@ -463,6 +612,10 @@ function update(dt) {
   crates = crates.filter((c) => !c.taken && c.y < H + 30);
 
   // hits: whatever struck the ship is used up
+  if (ship.safe === 0 && boss && boss.mode === "beam" && beamHitsShip(boss)) {
+    hitShip();
+    if (!running) return;
+  }
   if (ship.safe === 0) {
     const list = [asteroids, shots].find((l) => l.some((t) => touching(t, ship)));
     if (list) {
@@ -488,7 +641,7 @@ function gameOver() {
   running = false;
   sound.stopMusic();
   sound.play("gameOver");
-  if (score > best) {
+  if (score > best && !testLevel) {
     best = score;
     localStorage.setItem("spaceBest", String(best));
     overlayTitle.textContent = "New Best Score! 🎉";
@@ -691,7 +844,7 @@ const DRAW_BODY = {
 
 function drawMonster(m) {
   const form = monsterForm();
-  const color = MONSTERS[m.kind].colors[form - 1];
+  const color = m.color || MONSTERS[m.kind].colors[form - 1];
   const r = m.r;
   ctx.save();
   ctx.translate(m.x, m.y);
@@ -744,6 +897,60 @@ function drawShot(s) {
   ctx.globalAlpha = 1;
   dot(s.x, s.y, s.r, s.color);
   dot(s.x, s.y, s.r * 0.45, "#fff");
+}
+
+function drawBoss(b) {
+  // drawn as a normal monster, scaled up
+  const small = 34;
+  ctx.save();
+  ctx.translate(b.x, b.y);
+  ctx.scale(b.r / small, b.r / small);
+  ctx.translate(-b.x, -b.y);
+  drawMonster({ ...b, r: small });
+  if (b.flash > 0) {
+    ctx.globalAlpha = 0.5;
+    dot(b.x, b.y, small, "#fff");
+  }
+  ctx.restore();
+}
+
+function drawBeams(b) {
+  if (b.mode === "rest") return;
+  const eye = eyeOf(b);
+  const charged = b.mode === "beam" ? 1 : 1 - b.timer / CHARGE_SECONDS;
+  ctx.lineCap = "round";
+  for (const angle of beamAngles(b)) {
+    const line = (width, color) => {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      ctx.beginPath();
+      ctx.moveTo(eye.x, eye.y);
+      ctx.lineTo(eye.x + Math.cos(angle) * 2000, eye.y + Math.sin(angle) * 2000);
+      ctx.stroke();
+    };
+    if (b.mode === "beam") {
+      const pulse = Math.sin(b.age * 45) * 4;
+      line(BEAM_WIDTH * 1.8 + pulse, "rgba(255, 0, 60, 0.3)");
+      line(BEAM_WIDTH + pulse, "#ff1744");
+      line(BEAM_WIDTH * 0.4, "#fff");
+    } else {
+      line(3, `rgba(255, 23, 68, ${0.25 + charged * 0.6})`);
+    }
+  }
+  // the eye heats up
+  ctx.globalAlpha = 0.35 + charged * 0.5;
+  dot(eye.x, eye.y, b.r * (0.15 + charged * 0.3), "#ff1744");
+  ctx.globalAlpha = 1;
+  dot(eye.x, eye.y, b.r * 0.16 * charged, "#fff");
+}
+
+function drawBossHealth(b) {
+  const width = Math.min(520, W * 0.5);
+  const x = (W - width) / 2;
+  ctx.fillStyle = "#1a1a2e";
+  ctx.fillRect(x - 3, 13, width + 6, 20);
+  ctx.fillStyle = "#ff1744";
+  ctx.fillRect(x, 16, width * (b.health / b.maxHealth), 14);
 }
 
 function drawLaser(l) {
@@ -800,11 +1007,10 @@ function drawLevel() {
   ctx.fillStyle = "#ffb703";
   ctx.font = "800 60px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
   ctx.fillText(`Level ${level}`, W / 2, H * 0.45);
-  if (level > 1) {
+  if (bannerText) {
     ctx.fillStyle = "#fff";
     ctx.font = "700 26px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
-    const text = level <= MAX_FORM ? "The monsters evolved!" : "Everything is faster!";
-    ctx.fillText(text, W / 2, H * 0.45 + 42);
+    ctx.fillText(bannerText, W / 2, H * 0.45 + 42);
   }
   ctx.globalAlpha = 1;
 }
@@ -883,6 +1089,10 @@ function draw() {
   if (!ship) return;
   asteroids.forEach(drawAsteroid);
   monsters.forEach(drawMonster);
+  if (boss) {
+    drawBoss(boss);
+    drawBeams(boss);
+  }
   crates.forEach(drawCrate);
   lasers.forEach(drawLaser);
   shots.forEach(drawShot);
@@ -893,6 +1103,7 @@ function draw() {
     ctx.fillRect(s.x - 2, s.y - 2, 5, 5);
   }
   ctx.globalAlpha = 1;
+  if (boss) drawBossHealth(boss);
   drawLevel();
   drawAmmo();
 }
