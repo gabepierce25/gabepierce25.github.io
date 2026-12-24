@@ -1,6 +1,7 @@
 // Ship skins, bought with tokens in the skin shop. Each `paint` fills an area
 // 60 wide and 90 tall around 0, 0. It's used for the body and again for each wing,
-// already clipped to shape.
+// already clipped to shape. `body` and `trim` are the colors of the ship being
+// worn, so every skin changes color as the ship levels up.
 const SKINS = (() => {
   const fill = (g, color) => {
     g.fillStyle = color;
@@ -20,14 +21,17 @@ const SKINS = (() => {
     g.fill();
   };
 
+  // black, or white on a ship that is already dark
+  const contrast = (body) => (body === "#343a40" ? "#ffffff" : "#1a1a1a");
+
   return {
     classic: { name: "Classic", cost: 0 },
     checkered: {
       name: "Checkered",
       cost: 15,
-      paint(g) {
-        fill(g, "#ffffff");
-        g.fillStyle = "#1a1a1a";
+      paint(g, time, body, trim) {
+        fill(g, body);
+        g.fillStyle = contrast(body);
         for (let row = 0; row < 12; row++) {
           for (let col = row % 2; col < 8; col += 2) g.fillRect(-32 + col * 8, -48 + row * 8, 8, 8);
         }
@@ -36,22 +40,22 @@ const SKINS = (() => {
     stripes: {
       name: "Candy stripes",
       cost: 15,
-      paint(g) {
-        fill(g, "#ffffff");
+      paint(g, time, body, trim) {
+        fill(g, body);
         for (let i = -4; i < 10; i++) {
           const y = -50 + i * 14;
-          poly(g, "#ff4d8d", [[-30, y + 24], [30, y], [30, y + 7], [-30, y + 31]]);
+          poly(g, trim, [[-30, y + 24], [30, y], [30, y + 7], [-30, y + 31]]);
         }
       },
     },
     polka: {
       name: "Polka dots",
       cost: 20,
-      paint(g) {
-        fill(g, "#00b4a0");
+      paint(g, time, body, trim) {
+        fill(g, body);
         for (let row = 0; row < 9; row++) {
           for (let col = 0; col < 6; col++) {
-            dot(g, -30 + col * 12 + (row % 2) * 6, -44 + row * 10, 3.2, "#fff");
+            dot(g, -30 + col * 12 + (row % 2) * 6, -44 + row * 10, 3.2, trim);
           }
         }
       },
@@ -59,13 +63,13 @@ const SKINS = (() => {
     camo: {
       name: "Camo",
       cost: 25,
-      paint(g) {
-        fill(g, "#6a994e");
+      paint(g, time, body, trim) {
+        fill(g, body);
         const blobs = [
           [-14, -30, 9], [8, -34, 7], [14, -14, 10], [-16, -8, 8], [-6, 14, 9], [16, 12, 8], [2, 30, 8], [-18, 26, 7],
         ];
         blobs.forEach(([x, y, r], i) => {
-          const color = ["#386641", "#a98467", "#283618"][i % 3];
+          const color = ["rgba(0, 0, 0, 0.55)", trim, "rgba(0, 0, 0, 0.35)"][i % 3];
           dot(g, x, y, r, color);
           dot(g, x + r * 0.7, y + 3, r * 0.7, color);
         });
@@ -74,13 +78,13 @@ const SKINS = (() => {
     tiger: {
       name: "Tiger",
       cost: 35,
-      paint(g) {
-        fill(g, "#ff9f1c");
+      paint(g, time, body, trim) {
+        fill(g, body);
         for (let i = 0; i < 8; i++) {
           const y = -40 + i * 10;
           for (const side of [-1, 1]) {
             const from = 30 - (i % 2) * 6;
-            poly(g, "#1a1a1a", [[side * from, y - 5], [side * from, y + 4], [side * (i % 2) * 3, y + 6]]);
+            poly(g, contrast(body), [[side * from, y - 5], [side * from, y + 4], [side * (i % 2) * 3, y + 6]]);
           }
         }
       },
@@ -88,8 +92,10 @@ const SKINS = (() => {
     flames: {
       name: "Hot flames",
       cost: 50,
-      paint(g, time) {
-        fill(g, "#212529");
+      paint(g, time, body, trim) {
+        // a dark version of the ship's color, with fire coming up from the back
+        fill(g, body);
+        fill(g, "rgba(0, 0, 0, 0.45)");
         const layers = [["#d00000", 0], ["#ff7b00", 13], ["#ffd60a", 25]];
         layers.forEach(([color, drop], layer) => {
           const points = [[-30, 40]];
@@ -105,9 +111,9 @@ const SKINS = (() => {
     lightning: {
       name: "Lightning",
       cost: 60,
-      paint(g, time) {
-        fill(g, "#3a0ca3");
-        const color = Math.sin(time * 6) > 0 ? "#ffe94e" : "#fff6b0";
+      paint(g, time, body, trim) {
+        fill(g, body);
+        const color = Math.sin(time * 6) > 0 ? trim : "#ffffff";
         for (const [x, y] of [[-12, -22], [12, -12], [0, 13], [-13, 14], [13, 22]]) {
           poly(g, color, [
             [x + 2, y - 13], [x - 6, y + 2], [x - 1, y + 2], [x - 3, y + 13], [x + 6, y - 3], [x + 1, y - 3],
@@ -118,11 +124,11 @@ const SKINS = (() => {
     galaxy: {
       name: "Galaxy",
       cost: 80,
-      paint(g, time) {
+      paint(g, time, body, trim) {
         const sky = g.createLinearGradient(-24, -42, 24, 32);
         sky.addColorStop(0, "#10002b");
-        sky.addColorStop(0.45, "#7b2cbf");
-        sky.addColorStop(0.7, "#f72585");
+        sky.addColorStop(0.4, body);
+        sky.addColorStop(0.75, trim);
         sky.addColorStop(1, "#240046");
         fill(g, sky);
         for (let i = 0; i < 26; i++) {
@@ -134,7 +140,8 @@ const SKINS = (() => {
     rainbow: {
       name: "Rainbow",
       cost: 120,
-      paint(g, time) {
+      paint(g, time, body, trim) {
+        // every color at once, on every ship
         for (let i = 0; i < 16; i++) {
           g.fillStyle = `hsl(${(i * 24 + time * 90) % 360}, 95%, 60%)`;
           g.fillRect(-30, -50 + i * 6, 60, 6.5);
@@ -144,7 +151,7 @@ const SKINS = (() => {
     diamond: {
       name: "Diamond",
       cost: 200,
-      paint(g, time) {
+      paint(g, time, body, trim) {
         fill(g, "#9bf6ff");
         const shades = ["#caf0f8", "#ffffff", "#48cae4", "#ade8f4", "#90e0ef"];
         for (let row = 0; row < 7; row++) {
@@ -156,6 +163,11 @@ const SKINS = (() => {
             poly(g, shades[(row + col * 3) % 5], [[x + 12, y], [x + 12, y + 12], [x, y + 12]]);
           }
         }
+        // tinted like a colored gem
+        g.save();
+        g.globalAlpha *= 0.45;
+        fill(g, body);
+        g.restore();
       },
     },
   };

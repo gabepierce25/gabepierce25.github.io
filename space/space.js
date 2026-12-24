@@ -1499,7 +1499,7 @@ function paintShip(g, version, guns, time, spikesReady = 1, skin = skins.wearing
     g.save();
     g.clip();
     g.translate(side * 26, 0);
-    SKINS[skin].paint(g, time);
+    SKINS[skin].paint(g, time, body, stripe || wings);
     g.restore();
     // a touch darker than the body, so the two don't blend together
     poly("rgba(0, 0, 0, 0.16)", ...points);
@@ -1549,7 +1549,7 @@ function paintShip(g, version, guns, time, spikesReady = 1, skin = skins.wearing
   // everything until restore stays inside the body
   g.save();
   g.clip();
-  if (SKINS[skin].paint) SKINS[skin].paint(g, time);
+  if (SKINS[skin].paint) SKINS[skin].paint(g, time, body, stripe || wings);
   if (sleek) {
     // metal shading down one side, and a band of trim at the back
     g.fillStyle = "rgba(0, 0, 0, 0.2)";
